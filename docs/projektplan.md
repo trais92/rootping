@@ -148,8 +148,8 @@ flowchart LR
 |---|---|---|
 | 0 | Theorie | Datenmodell, Probe-Schnittstelle, Entscheidungsbaum mit Szenarien, ADRs |
 | 1 | Erste Messwerte | Gerüst + CI (Windows + Linux), Ping-Spike auf Windows, drei Messungen, SQLite, `rootping run` |
-| 2 | Störungslabor | Docker-Topologie, 5+ Szenarien mit netem, RootPing läuft im Labor, `rootping status` |
-| 3 | Erkennen und Regeln | Vorfallerkennung, Regel-Baseline, gemeinsame Werkzeuge |
+| 2 | Erkennen und Regeln | Vorfallerkennung, Regel-Baseline, `rootping status` und `analyze`, Szenarien als Simulation |
+| 3 | Störungslabor | Docker-Topologie, Szenarien mit netem, RootPing läuft im Labor, Regeln gegen echte netem-Störungen |
 | 4 | KI-Diagnose | Claude-Agent mit Werkzeugen und Limits, Traceroute auf Anfrage, MCP-Server |
 | 5 | Beweisen | Auswertung (Tabelle + Konfusionsmatrix), README mit Demo, Puffer |
 
@@ -157,7 +157,9 @@ flowchart LR
 
 **Windows kostet etwa 4–6 Stunden extra**, vor allem in Sprint 1 (zweites CI-System, Gateway-Erkennung, Ping-Spike). Deshalb wandert `rootping status` in Sprint 2, und der Puffer in Sprint 5 wird kleiner.
 
-**Warum das Labor schon in Sprint 2?** Es ist das größte technische Risiko und das Herzstück. Wenn es hakt, merkt man es früh und nicht in der letzten Woche.
+**Stand Sprint 2 (29.11.2026):** Reihenfolge getauscht (Kai, 29.11.): Erkennen und Regeln kamen vor das Labor. Umgesetzt sind Auffälligkeit, Störungserkennung, Regel-Baseline, `rootping status` und `rootping analyze` sowie alle 10 Szenarien als Simulation ([erkennung.md](erkennung.md), [ADR-013](adr/013-auswertung-aus-der-datenbank.md)).
+
+**Warum die Reihenfolge getauscht wurde:** Ursprünglich kam das Labor zuerst, weil es das größte technische Risiko ist. Mit der Erkennung zuerst kann RootPing aber auf Kais PC schon jetzt echte Störungen festhalten, und die Regeln lassen sich an echten Daten einstellen (`rootping analyze`). Das Labor in Sprint 3 prüft dann fertige Regeln gegen echte netem-Störungen, statt auf sie zu warten. Das Risiko bleibt: Hakt das Labor, fehlt die Zeit am Ende. Gegenmaßnahme: Die Szenarien sind schon als Simulation da (`tests/labsim.py`), sodass die Auswertung notfalls auf Simulation plus echten Daten beruht.
 
 ---
 
@@ -188,7 +190,7 @@ Klassischer Rahmen (dieser Plan, Meilensteine, Risiken, ADRs) plus **Kanban mit 
 | Systembefehle liefern je nach Sprache andere Ausgaben (deutsches vs. englisches Windows) | Wo möglich Bibliotheken oder strukturierte Ausgaben (PowerShell-Objekte) statt Text parsen |
 | Traceroute wird falsch gedeutet (Router antworten absichtlich langsam) | Verlust an Zwischen-Hops zählt nur, wenn er bis zum Ziel anhält; Regel steht im Agent-Prompt |
 | Traceroute-Ausgabe unterscheidet sich je System und Sprache | Nur IPs und Zeiten lesen (`-d`/`-n`), Tests mit deutschen und englischen Beispielausgaben |
-| Labor mit netem funktioniert nicht wie gedacht (Rechte, Docker-Netzwerke) | Früh in Sprint 2; Container mit `NET_ADMIN`; notfalls nur ein Container mit netem auf dem eigenen Interface |
+| Labor mit netem funktioniert nicht wie gedacht (Rechte, Docker-Netzwerke) | Gleich zu Beginn von Sprint 3; Container mit `NET_ADMIN`; notfalls nur ein Container mit netem auf dem eigenen Interface; Szenarien gibt es schon als Simulation |
 | Messungen laufen nur gegen das echte Netz | Ziele immer aus der Konfiguration, nie fest im Code (Probe-Schnittstelle) |
 | Fehlalarme durch Laptop-Ruhezustand | Zeitsprünge erkennen, als „Messlücke“ markieren statt als Störung |
 | Fehlalarme durch Netz- oder VPN-Wechsel | Netzwerk-Kontext pro Messung speichern; Wechsel ist ein eigenes Ereignis |

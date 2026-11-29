@@ -205,7 +205,6 @@ def test_reading_events_for_analysis(storage: Storage) -> None:
     storage.add_event(EventType.SERVICE_START, TS, None)
     storage.add_event(EventType.GAP, TS + timedelta(minutes=5), None)
     assert [e.type for e in storage.events_after(0)] == ["service_start", "gap"]
-    assert [e.type for e in storage.events_after(0, until=TS)] == ["service_start"]
     assert [e.type for e in storage.events_after(1)] == ["gap"]
     assert storage.event_id_before(TS + timedelta(minutes=1)) == 1
 

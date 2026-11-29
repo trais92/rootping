@@ -1,8 +1,10 @@
 # Datenmodell
 
-> Sprint 0 · Stand 26.11.2026, ergänzt 27.11.2026 (Sprint 1) · gehört zu [projektplan.md](projektplan.md)
+> Sprint 0 · Stand 26.11.2026, ergänzt 27.11.2026 (Sprint 1) und 29.11.2026 (Sprint 2) · gehört zu [projektplan.md](projektplan.md)
 >
-> **Umgesetzt in Sprint 1** (Migration `001_initial.sql`): `measurements`, `network_contexts`, `events`. Die übrigen Tabellen folgen als eigene Migrationen in den Sprints, die sie brauchen.
+> **Umgesetzt in Sprint 1** (Migration `001_initial.sql`): `measurements`, `network_contexts`, `events`.
+> **Umgesetzt in Sprint 2** (Migration `002_incidents_diagnoses.sql`): `incidents`, `diagnoses` und ein Index auf `measurements (ts)`. Wie sie gefüllt werden: [erkennung.md](erkennung.md).
+> `lab_runs` und `traceroutes` folgen als eigene Migrationen in den Sprints, die sie brauchen.
 
 RootPing speichert alles in **einer SQLite-Datei**. Dieses Dokument beschreibt, welche Tabellen es gibt, warum sie so aussehen und wie man sie später ändert.
 
@@ -96,7 +98,7 @@ Ein Ping mit teilweisem Verlust ist `ok = 1` ohne `error`; der Verlust steht in 
 |---|---|---|---|
 | `id` | INTEGER PK | 12 | |
 | `ts` | TEXT | | Zeitpunkt |
-| `type` | TEXT | `gap` | `gap` (Messlücke, z. B. Ruhezustand) oder `network_change` |
+| `type` | TEXT | `gap` | `gap` (Messlücke, z. B. Ruhezustand), `network_change`, `service_start` oder `service_stop` (Start und ordentliches Ende des Messdiensts, seit Sprint 2) |
 | `context_id` | INTEGER FK, leer erlaubt | 3 | Betroffener Netzwerk-Kontext |
 | `details` | TEXT (JSON) | `{"gap_seconds": 3600}` | Zusätzliche Infos |
 
@@ -105,11 +107,24 @@ Ein Ping mit teilweisem Verlust ist `ok = 1` ohne `error`; der Verlust steht in 
 | Spalte | Typ | Beispiel | Bedeutung |
 |---|---|---|---|
 | `id` | INTEGER PK | 7 | |
-| `start_ts` | TEXT | | Beginn der Störung |
+| `start_ts` | TEXT | | Beginn der Störung: erste auffällige Runde der auslösenden Messreihe |
 | `end_ts` | TEXT, leer erlaubt | | Ende (leer, solange sie andauert) |
-| `trigger` | TEXT (JSON) | `{"probe": "ping_internet", "metric": "loss_pct", "value": 30, "threshold": 5}` | Was die Erkennung ausgelöst hat |
-| `context_id` | INTEGER FK | 3 | In welchem Netz |
-| `lab_run_id` | INTEGER FK, leer erlaubt | 2 | Nur im Labor: zu welchem Durchlauf gehört der Vorfall |
+| `end_reason` | TEXT, leer erlaubt | `resolved` | Warum sie endete: `resolved` (wieder unauffällig), `gap`, `network_change`, `service_stop`. Nur zusammen mit `end_ts` gefüllt (CHECK). *Neu in Sprint 2.* |
+| `trigger` | TEXT (JSON) | siehe unten | Was die Erkennung ausgelöst hat |
+| `context_id` | INTEGER FK, leer erlaubt | 3 | In welchem Netz (leer ohne Netz) |
+| `lab_run_id` | INTEGER FK, leer erlaubt | 2 | Nur im Labor. **Noch nicht angelegt:** kommt mit `lab_runs` im Labor-Sprint (`ALTER TABLE … ADD COLUMN`). |
+
+Beispiel für `trigger`:
+
+```json
+{"probe": "ping_internet", "target": "1.1.1.1", "rule": "gehaeuft",
+ "measurement_id": 4711, "detected_ts": "2026-11-29T13:10:40.000Z",
+ "violations": [{"metric": "loss_pct", "value": 20.0, "threshold": 0}]}
+```
+
+`rule` ist `anhaltend` oder `gehaeuft`, `detected_ts` der Zeitpunkt der Runde, mit der die Störung erkannt wurde (für die Kennzahl „Zeit bis zur Erkennung“).
+
+Pro Netzwerk-Kontext ist höchstens eine Störung gleichzeitig offen ([erkennung.md](erkennung.md#nur-eine-störung-zur-zeit)).
 
 ### `diagnoses`
 
@@ -119,10 +134,10 @@ Ein Ping mit teilweisem Verlust ist `ok = 1` ohne `error`; der Verlust steht in 
 | `incident_id` | INTEGER FK | 7 | Zu welchem Vorfall |
 | `source` | TEXT | `agent` | `rules` oder `agent` |
 | `layer` | TEXT | `provider` | Hauptursache: `heimnetz`, `provider`, `ziel`, `dns`, `keine_stoerung`, `unklar` |
-| `other_layers` | TEXT (JSON), leer erlaubt | `["dns"]` | Weitere gleichzeitige Ursachen (z. B. Szenario „kombiniert“) |
+| `other_layers` | TEXT (JSON), Standard `[]` | `["dns"]` | Weitere gleichzeitige Ursachen (z. B. Szenario „kombiniert“). Die Regeln füllen das nie. |
 | `cause` | TEXT | „Paketverlust ab dem Provider, Router unauffällig“ | Ursache in einem Satz |
-| `confidence` | REAL | 0.8 | Sicherheit 0 bis 1 |
-| `evidence` | TEXT (JSON) | `[{"measurement_id": 4711, "note": "30 % Verlust zu 1.1.1.1"}]` | Belege mit Verweis auf Messwerte |
+| `confidence` | REAL, leer erlaubt | 0.8 | Sicherheit 0 bis 1. Bei den Regeln: Anteil auffälliger Runden der entscheidenden Messreihe; leer bei `keine_stoerung` und `unklar` |
+| `evidence` | TEXT (JSON) | `[{"measurement_id": 4711, "note": "30 % Verlust zu 1.1.1.1"}]` | Belege mit Verweis auf Messwerte; `measurement_id` leer bei Zusammenfassungen einer Messreihe |
 | `recommendation` | TEXT | „Provider-Störung prüfen“ | Empfehlung |
 | `model` | TEXT, leer erlaubt | `claude-…` | Nur Agent: verwendetes Modell |
 | `tokens_in` / `tokens_out` | INTEGER, leer erlaubt | | Nur Agent: Tokenverbrauch |
@@ -181,5 +196,5 @@ Mit den Standard-Intervallen (Router + 3 Internet-Ziele, je 1 Ping pro Sekunde, 
 
 ## Offen für spätere Themen
 
-- Welche Schwellwerte lösen einen Vorfall aus? → [diagnose.md](diagnose.md). Ob eine Runde „auffällig“ ist, wird beim Abfragen aus den Schwellen berechnet und nicht gespeichert, damit geänderte Schwellen auch für alte Daten gelten.
+- Welche Schwellwerte lösen einen Vorfall aus? → [diagnose.md](diagnose.md), umgesetzt in Sprint 2: [erkennung.md](erkennung.md). Ob eine Runde „auffällig“ ist, wird beim Abfragen aus den Schwellen berechnet und nicht gespeichert, damit geänderte Schwellen auch für alte Daten gelten.
 - Wie liefert eine Probe ihr Ergebnis an `storage`? → `docs/probes.md`

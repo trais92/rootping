@@ -216,20 +216,13 @@ class Storage:
         )
         return [_to_measurement(row) for row in rows]
 
-    def events_after(self, after_id: int, until: datetime | None = None) -> list[Event]:
+    def events_after(self, after_id: int) -> list[Event]:
         """Gibt Ereignisse mit einer ID größer als ``after_id`` zurück, aufsteigend nach ID.
 
         Args:
             after_id: Zuletzt verarbeitete ID (0 = von Anfang an).
-            until: Nur Ereignisse bis zu diesem Zeitpunkt (einschließlich) oder ``None`` für alle.
         """
-        if until is None:
-            rows = self._conn.execute("SELECT * FROM events WHERE id > ? ORDER BY id", (after_id,))
-        else:
-            rows = self._conn.execute(
-                "SELECT * FROM events WHERE id > ? AND ts <= ? ORDER BY id",
-                (after_id, to_iso(until)),
-            )
+        rows = self._conn.execute("SELECT * FROM events WHERE id > ? ORDER BY id", (after_id,))
         return [_to_event(row) for row in rows]
 
     def measurements_between(self, start: datetime, end: datetime) -> list[Measurement]:

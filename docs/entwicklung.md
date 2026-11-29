@@ -1,6 +1,6 @@
 # Entwicklung: einrichten, prüfen, testen
 
-> Stand 27.11.2026 · Werkzeuge: [ADR-007](adr/007-werkzeugkette.md)
+> Stand 29.11.2026 · Werkzeuge: [ADR-007](adr/007-werkzeugkette.md)
 
 ## Einrichten (Windows und Linux gleich)
 
@@ -44,12 +44,18 @@ Tipp: `uv run pyright --pythonplatform Windows` prüft unter Linux auch den Wind
 | `test_scheduler.py` | Takt, Sicherheitsnetz, Messlücken, Netzwechsel |
 | `test_storage.py` | Migrationen, `STRICT`, WAL, Nur-Lesen, Rollback |
 | `test_config.py` | Datei, Umgebungsvariablen, Fehlermeldungen, Beispieldatei = Standardwerte |
-| `test_cli.py` | `run` und `check` mit gefälschtem Netzwerk |
+| `test_cli.py` | `run`, `check`, `status`, `analyze` mit gefälschtem Netzwerk |
+| `test_anomaly.py` | Stufe 1: jede Schwelle, „größer als“, Fehler, `blocked`, `probe_error` |
+| `test_detector.py` | Stufe 2: anhaltend, gehäuft, Hysterese, Ereignisse, Einschwingzeit, Reihenfolge |
+| `test_rules.py` | jeder Zweig des Entscheidungsbaums, Texte, Belege |
+| `test_engine.py` | Analyse-Motor: live in die Datenbank, nachträglich nur lesend, Neustart, live = nachträglich |
+| `test_lab_scenarios.py` | die 10 Laborszenarien als Simulation (`labsim.py`), je 3 Startwerte |
+| `test_service.py`, `test_report.py` | Zusammenbau des Messdiensts, Texte für `status` und `analyze` |
 | `test_platform_linux.py` / `_windows.py` | Betriebssystem-Teil, nur auf dem jeweiligen System; echter Ping an 127.0.0.1 |
 
 - Tests brauchen **kein Internet**. Netzwerkaufrufe werden ersetzt; echte Pings gehen nur an `127.0.0.1` (Marker `loopback`).
 - Fehlen lokal unter Linux die Ping-Rechte, wird der Loopback-Test übersprungen. In der CI (`CI` gesetzt) schlägt er stattdessen fehl.
-- Hilfen für Tests (`FakeProbe`, temporäre Datenbank) stehen in `tests/conftest.py`.
+- Hilfen für Tests (`FakeProbe`, temporäre Datenbank) stehen in `tests/conftest.py`, kleine Fabriken für Messrunden in `tests/factories.py`, das simulierte Labor in `tests/labsim.py`.
 - Warnungen gelten in Tests als Fehler (`filterwarnings = error`), damit z. B. nicht geschlossene Datenbankverbindungen auffallen.
 
 ## CI

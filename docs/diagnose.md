@@ -1,6 +1,8 @@
 # Diagnose: Schwellwerte, Entscheidungsbaum und Testszenarien
 
-> Sprint 0 · Stand 27.11.2026 (Jitter und DNS-Ziele nach [tech-stack.md](tech-stack.md) ergänzt) · gehört zu [projektplan.md](projektplan.md), [datenmodell.md](datenmodell.md), [probes.md](probes.md)
+> Sprint 0 · Stand 27.11.2026 (Jitter und DNS-Ziele nach [tech-stack.md](tech-stack.md) ergänzt), Umsetzungshinweise 29.11.2026 · gehört zu [projektplan.md](projektplan.md), [datenmodell.md](datenmodell.md), [probes.md](probes.md)
+>
+> **Umgesetzt in Sprint 2.** Wie Stufe 1, Stufe 2 und die Regel-Baseline im Code arbeiten, steht in [erkennung.md](erkennung.md). Wo die Umsetzung diesen Entwurf genauer fasst oder abweicht, steht im Abschnitt [Umsetzung in Sprint 2](#umsetzung-in-sprint-2).
 
 Dieses Dokument legt fest, **wann** RootPing etwas als „nicht gut“ markiert, **wie** die Regel-Baseline die Ursache bestimmt und **mit welchen Szenarien** Regeln und KI im Labor verglichen werden.
 
@@ -18,7 +20,7 @@ Dieses Dokument legt fest, **wann** RootPing etwas als „nicht gut“ markiert,
 
 ## Stufe 1: Auffälligkeit
 
-Jede gespeicherte Messrunde wird gegen diese Schwellen geprüft. Überschreitet ein Wert eine Schwelle, ist die Runde **auffällig**. Alle Werte stehen in `config.toml` unter `[thresholds]`.
+Jede gespeicherte Messrunde wird gegen diese Schwellen geprüft. Überschreitet ein Wert eine Schwelle, ist die Runde **auffällig**. Alle Werte stehen in `config.toml` unter `[thresholds.<messart>]`.
 
 | Wert | Schwelle (Standard) | Gilt für |
 |---|---|---|
@@ -83,6 +85,23 @@ flowchart TD
 **Bekannte Schwäche (gewollt):** Bei **zwei gleichzeitigen** Ursachen (z. B. leichter Provider-Verlust und langsamer DNS) meldet der Baum nur die unterste. Genau hier soll die Auswertung zeigen, ob der Agent mehr findet.
 
 **Fairness:** Die Regel-Baseline nutzt kein Traceroute, der Agent darf es nutzen. Das ist Absicht: Verglichen wird „feste Regeln“ gegen „KI mit Werkzeugen“. In der Auswertung wird zusätzlich festgehalten, wie oft der Agent Traceroute aufgerufen hat.
+
+## Umsetzung in Sprint 2
+
+Beim Programmieren mussten einige Punkte genauer gefasst werden. Die Gründe stehen ausführlich in [erkennung.md](erkennung.md).
+
+| Punkt im Entwurf | Umsetzung | Warum |
+|---|---|---|
+| Stufe 2 „für eine Probe“ | gezählt **pro Messreihe** (Probe + Ziel) | Bei zwei Zielen würden sonst je zwei auffällige Runden pro Ziel als „4 in 2 Minuten“ zählen. |
+| Mehrere Probes auffällig | **eine** offene Störung, alle auffälligen Messreihen gehören dazu | Ein Heimnetz-Problem macht auch Internet und DNS auffällig; die Ursache bestimmt die Diagnose. |
+| Schließen nach 6 sauberen Runden | jede **beteiligte** Messreihe braucht 6 saubere Runden; danach werden alle Zähler gelöscht | Sonst öffnen alte Runden im 2-Minuten-Fenster sofort wieder eine Störung. |
+| „Nicht als Störung zählen: Messlücken, erste Runden nach Netzwechsel“ | Lücke, Netzwechsel, Start und Ende des Diensts beenden eine offene Störung; danach 20 s ohne Bewertung (`settle_seconds`) | Neue Ereignisse `service_start` / `service_stop` im Scheduler |
+| `blocked` als DNS-Fehler | zählt nicht als Fehler, die Antwortzeit wird geprüft; `probe_error` ist „nicht bewertbar“ | Beides sind keine Netzstörungen (`ignore_errors`, konfigurierbar). |
+| „Messungen rund um den Beginn“ | Zeitfenster 30 s vor dem Beginn bis 60 s nach der Erkennung | Ein langes „vorher“ verdünnt den Anteil; im simulierten Labor waren damit drei Szenarien falsch. |
+| „Router-Ping auffällig?“ | eine Messreihe ist **gestört**, wenn ≥ 25 % ihrer Runden im Fenster auffällig sind | Ein einzelner Ausreißer am Router soll die Diagnose nicht kippen. |
+| „nur einzelne“ Internet-Ziele → `ziel` | nur einzelne gestört **und die übrigen sauber** (< 10 %), sonst `provider` | Bei leichtem Verlust ist „alle gestört“ sonst Glückssache. |
+| „Störung schon wieder vorbei?“ | nach der auslösenden Runde kam im Fenster keine auffällige mehr | Eine Störung schließt frühestens nach 6 sauberen Runden, meist nach der Diagnose. |
+| `source` = `rules` / `agent` | unverändert | wie im Datenmodell |
 
 ## Traceroute auf Anfrage
 

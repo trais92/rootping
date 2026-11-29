@@ -255,7 +255,13 @@ class Analyzer:
         while batch := self._storage.measurements_after(self._measurement_cursor, BATCH_SIZE):
             self._measurement_cursor = batch[-1].id
             until = max(m.ts for m in batch)
-            events = self._storage.events_after(self._event_cursor, until)
+            # Ereignisse bis zum Ende des Stapels, in ID-Reihenfolge ohne Lücke:
+            # So wird keines übersprungen, auch wenn die Uhr einmal zurückspringt.
+            events: list[Event] = []
+            for e in self._storage.events_after(self._event_cursor):
+                if e.ts > until:
+                    break
+                events.append(e)
             self._process(batch, events)
             self._diagnose_due(final=False)
         # Ereignisse ohne nachfolgende Messung (z. B. service_stop am Ende).
@@ -299,7 +305,7 @@ class Analyzer:
                 inc = Incident(incident_id, action.start_ts, action.trigger, action.context_id)
                 self._open = inc
                 self._pending[incident_id] = inc
-                log.warning("Störung #%d beginnt (%s)", incident_id, action.trigger.get("rule"))
+                log.info("Störung #%d beginnt (%s)", incident_id, action.trigger.get("rule"))
                 self._notify(Notice("opened", inc))
             elif self._open is not None:
                 self._sink.close_incident(self._open.id, action.end_ts, action.reason)
@@ -307,7 +313,7 @@ class Analyzer:
                 if inc.id in self._pending:
                     self._pending[inc.id] = inc
                 self._open = None
-                log.warning("Störung #%d endet (%s)", inc.id, action.reason)
+                log.info("Störung #%d endet (%s)", inc.id, action.reason)
                 self._notify(Notice("closed", inc))
 
     # --- Diagnose -------------------------------------------------------------------
@@ -317,13 +323,15 @@ class Analyzer:
 
         Vollständig heißt: Es wurde eine Messung gesehen, die mindestens
         ``round_lag_seconds`` nach dem Ende des Zeitfensters liegt (dann sind
-        auch langsame Runden gespeichert), oder die Störung ist schon beendet,
-        oder ``final`` ist gesetzt.
+        auch langsame Runden gespeichert), oder die Störung wurde durch
+        Messlücke, Netzwechsel oder Stopp beendet, oder ``final`` ist gesetzt.
         """
         for incident_id, inc in list(self._pending.items()):
             _, end = rules_module.diagnosis_window(inc.start_ts, _detected(inc), self._rules)
             complete = self._max_ts is not None and self._max_ts >= end + self._lag
-            if final or complete or inc.end_ts is not None:
+            # Nach Lücke, Netzwechsel oder Stopp kommen keine passenden Messungen mehr.
+            cut_off = inc.end_reason is not None and inc.end_reason is not EndReason.RESOLVED
+            if final or complete or cut_off:
                 del self._pending[incident_id]
                 self.diagnose(inc)
 
@@ -365,7 +373,7 @@ class Analyzer:
             created_ts=utc_now(),
         )
         diagnosis = replace(diagnosis, id=self._sink.add_diagnosis(diagnosis))
-        log.warning("Störung #%d: Regel-Diagnose %s", inc.id, result.layer)
+        log.info("Störung #%d: Regel-Diagnose %s", inc.id, result.layer)
         self._notify(Notice("diagnosed", inc, diagnosis))
         return diagnosis
 

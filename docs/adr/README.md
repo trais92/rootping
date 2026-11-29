@@ -21,5 +21,6 @@ Ein ADR hält **eine** wichtige Entscheidung fest: Was war die Ausgangslage, was
 | [010](010-konfiguration-pydantic-settings.md) | Konfiguration in TOML, geprüft mit pydantic-settings | angenommen |
 | [011](011-ping-ziele-adressen-namen-nur-auf-wunsch.md) | Ping- und DNS-Ziele sind IPv4-Adressen; Namen nur auf Wunsch | angenommen |
 | [012](012-vpn-heimrouter-und-vpn-dns.md) | Bei VPN den Heimrouter messen und DNS nur über den VPN-DNS | angenommen |
+| [013](013-auswertung-aus-der-datenbank.md) | Auswertung liest aus der Datenbank, live und nachträglich mit demselben Code | vorgeschlagen |
 
 Vorlage für neue ADRs: [000-vorlage.md](000-vorlage.md)

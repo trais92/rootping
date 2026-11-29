@@ -1,6 +1,6 @@
 # Konfiguration
 
-> Stand 27.11.2026 · Code: `src/rootping/config.py` · Entscheidung: [ADR-010](adr/010-konfiguration-pydantic-settings.md)
+> Stand 29.11.2026 · Code: `src/rootping/config.py` · Entscheidung: [ADR-010](adr/010-konfiguration-pydantic-settings.md)
 
 ## Wo die Werte herkommen
 
@@ -41,7 +41,27 @@ Ungültige Konfiguration (C:\Users\kai\AppData\Local\rootping\config.toml):
 | `probes.dns_lookup.query` | `"example.com"` | abgefragter Name; blockt ein Pi-hole ihn, meldet RootPing `blocked` |
 | `probes.dns_lookup.only_system_with_vpn` | `true` | bei aktivem VPN nur `system` messen ([dns.md](dns.md#vpn)) |
 
-Die Schwellen für „auffällig“ und „Störung“ ([diagnose.md](diagnose.md)) kommen in Sprint 3 als Abschnitt `[thresholds]` dazu.
+### Auswertung (seit Sprint 2)
+
+Erklärung mit Beispielen: [erkennung.md](erkennung.md). Neue Werte am besten erst mit `rootping analyze` an alten Daten ausprobieren.
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `thresholds.ignore_errors` | `["blocked", "probe_error"]` | Fehlercodes, die keine Netzstörung sind |
+| `thresholds.ping_gateway.*` | `latency_ms = 10`, `max_ms = 100`, `loss_pct = 0`, `jitter_ms = 10` | Schwellen für den Router; auffällig ist ein Wert **größer** als die Schwelle |
+| `thresholds.ping_internet.*` | `latency_ms = 60`, `max_ms = 100`, `loss_pct = 0`, `jitter_ms = 10` | Schwellen fürs Internet (60 ms wegen Online-Spielen) |
+| `thresholds.dns_lookup.latency_ms` | 100 | Antwortzeit der DNS-Abfrage |
+| `incidents.enabled` | `true` | Störungserkennung im Messdienst an/aus |
+| `incidents.open_consecutive` | 3 | so viele auffällige Runden hintereinander öffnen eine Störung |
+| `incidents.open_burst_count` / `open_burst_seconds` | 4 / 120 | … oder so viele auffällige Runden in so vielen Sekunden |
+| `incidents.close_clean_rounds` | 6 | so viele saubere Runden hintereinander beenden sie (pro beteiligter Messreihe) |
+| `incidents.settle_seconds` | 20 | nach Start, Lücke oder Netzwechsel so lange nicht bewerten |
+| `rules.window_before_seconds` / `window_after_seconds` | 30 / 60 | Zeitfenster der Diagnose: vor dem Beginn / nach der Erkennung |
+| `rules.layer_share` | 0.25 | ab diesem Anteil auffälliger Runden ist eine Messreihe gestört |
+| `rules.clean_share` | 0.1 | unter diesem Anteil ist sie sauber (`ziel` statt `provider`) |
+| `rules.max_evidence` | 5 | so viele Einzelmessungen als Beleg |
+
+In einem Abschnitt wie `[thresholds.ping_internet]` trägt man nur die Werte ein, die man ändern will; die anderen behalten ihren Standard. Eine Kennzahl schaltet man ab, indem man die Schwelle sehr hoch setzt (z. B. `max_ms = 100000`), weil TOML kein „leer“ kennt.
 
 ## Eine Einstellung hinzufügen
 
