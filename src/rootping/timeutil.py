@@ -30,3 +30,15 @@ def to_iso(ts: datetime) -> str:
     if ts.tzinfo is None:
         raise ValueError("Zeitstempel ohne Zeitzone; bitte utc_now() verwenden.")
     return ts.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def from_iso(text: str) -> datetime:
+    """Liest einen Zeitstempel im Speicherformat wieder ein.
+
+    Args:
+        text: Text wie ``2026-11-26T11:56:00.123Z``.
+
+    Returns:
+        Zeitpunkt in UTC mit Zeitzone.
+    """
+    return datetime.fromisoformat(text).astimezone(UTC)

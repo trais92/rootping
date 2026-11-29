@@ -148,3 +148,91 @@ def test_console_line_shows_only_values_the_probe_has() -> None:
         ProbeResult("ping_internet", "1.1.1.1", utc_now(), True, 14.1, 10.0, 3.2, 31.0)
     )
     assert "Verlust  10.0 %" in ping_line
+
+
+# --- Sprint 2: status und analyze ----------------------------------------------
+
+
+def outage_db(tmp_path: Path) -> Path:
+    """Konfiguration mit einer Datenbank, die einen simulierten Provider-Ausfall enthält."""
+    from tests.labsim import SCENARIOS, LabSimulator
+
+    db = tmp_path / "r.db"
+    with Storage.open(db) as storage:
+        LabSimulator(next(s for s in SCENARIOS if s.name == "provider_latenz")).run(storage)
+    config = tmp_path / "config.toml"
+    config.write_text(f'database = "{db.as_posix()}"\n', encoding="utf-8")
+    return config
+
+
+@pytest.mark.usefixtures("fake_network", "restore_logging")
+def test_run_records_start_and_stop_and_creates_incident_tables(tmp_path: Path) -> None:
+    config = write_config(tmp_path)
+    assert runner.invoke(cli.app, ["run", "--config", str(config), "--rounds", "1"]).exit_code == 0
+    with Storage.open(tmp_path / "r.db") as db:
+        assert [e["type"] for e in db.events()] == ["service_start", "service_stop"]
+        assert db.has_incident_tables()
+        assert db.incidents() == []
+
+
+@pytest.mark.usefixtures("fake_network")
+def test_status_without_database(tmp_path: Path) -> None:
+    result = runner.invoke(cli.app, ["status", "--config", str(write_config(tmp_path))])
+    assert result.exit_code == 1
+    assert "Erst 'rootping run' starten" in result.output
+
+
+@pytest.mark.usefixtures("fake_network", "restore_logging")
+def test_status_after_a_run_shows_current_state(tmp_path: Path) -> None:
+    config = write_config(tmp_path)
+    runner.invoke(cli.app, ["run", "--config", str(config), "--rounds", "1"])
+    result = runner.invoke(cli.app, ["status", "--config", str(config)])
+    assert result.exit_code == 0, result.output
+    assert "Aktueller Stand" in result.output
+    assert "ping_internet  1.1.1.1         OK" in result.output
+    assert "Letzte Stunde" in result.output
+    assert "Störungen: bisher keine." in result.output
+
+
+@pytest.mark.usefixtures("fake_network")
+def test_status_lists_incidents_with_diagnosis(tmp_path: Path) -> None:
+    config = outage_db(tmp_path)
+    db = tmp_path / "r.db"
+    from rootping.analysis.engine import Analyzer
+    from rootping.config import Settings
+
+    with Storage.open(db) as storage:
+        s = Settings()
+        engine = Analyzer(
+            storage, storage, thresholds=s.thresholds, incidents=s.incidents, rules=s.rules,
+            round_lag_seconds=14,
+        )  # fmt: skip
+        engine.start_at(None)
+        engine.process_new()
+        engine.finish()
+    result = runner.invoke(cli.app, ["status", "--config", str(config)])
+    assert result.exit_code == 0, result.output
+    assert "Letzte Störungen" in result.output
+    assert "rules: provider" in result.output
+    assert "Keine Messungen in den letzten 10 Minuten" in result.output  # simulierte, alte Daten
+
+
+@pytest.mark.usefixtures("fake_network")
+def test_analyze_replays_without_saving(tmp_path: Path) -> None:
+    config = outage_db(tmp_path)
+    result = runner.invoke(cli.app, ["analyze", "--config", str(config), "--since", "all", "-d"])
+    assert result.exit_code == 0, result.output
+    assert "Es wurde nichts gespeichert" in result.output
+    assert "Störungen: 1 (provider 1)" in result.output
+    assert "Empfehlung:" in result.output
+    assert "Beleg:" in result.output
+    with Storage.open(tmp_path / "r.db") as db:
+        assert db.incidents() == []
+
+
+@pytest.mark.usefixtures("fake_network")
+def test_analyze_rejects_unclear_period(tmp_path: Path) -> None:
+    config = outage_db(tmp_path)
+    result = runner.invoke(cli.app, ["analyze", "--config", str(config), "--since", "gestern"])
+    assert result.exit_code == 2
+    assert "Beispiele: 30m, 24h, 7d, all" in result.output

@@ -19,6 +19,11 @@ damit die Probes selbst klein bleiben (``docs/probes.md``, „Was der Scheduler
    sich etwas geändert, wird ein Ereignis ``network_change`` gespeichert.
 5. **Speichern:** Nur der Scheduler ruft ``storage`` auf. Weil alles in einem
    asyncio-Event-Loop läuft, gibt es nie zwei Schreibzugriffe gleichzeitig.
+   Die Störungserkennung (``rootping.analysis.engine``) läuft im selben
+   Event-Loop über ``on_results`` und schreibt deshalb ebenfalls nie gleichzeitig.
+6. **Start und Ende:** Beim Start wird ``service_start`` gespeichert, beim
+   ordentlichen Beenden ``service_stop``. Die Störungserkennung braucht das,
+   um nach einem Start nicht die ersten Runden als Störung zu werten.
 """
 
 import asyncio
@@ -85,6 +90,7 @@ class Scheduler:
             rounds: Nur für Tests und ``rootping run --rounds``: Nach so vielen
                 Runden pro Probe endet der Dienst. ``None`` = endlos.
         """
+        self._storage.add_event(EventType.SERVICE_START, utc_now(), None)
         clock_watch = asyncio.create_task(self._watch_clock(), name="uhr-waechter")
         try:
             async with asyncio.TaskGroup() as group:
@@ -92,6 +98,14 @@ class Scheduler:
                     group.create_task(self._probe_loop(probe, rounds), name=probe.name)
         finally:
             clock_watch.cancel()
+            self._record_stop()
+
+    def _record_stop(self) -> None:
+        """Speichert ``service_stop``; ein Fehler dabei darf das Beenden nicht verhindern."""
+        try:
+            self._storage.add_event(EventType.SERVICE_STOP, utc_now(), self._context_id)
+        except Exception:
+            log.exception("Ereignis service_stop konnte nicht gespeichert werden")
 
     async def _probe_loop(self, probe: Probe[Any], rounds: int | None) -> None:
         """Startet die Runden einer Probe im festen Takt."""

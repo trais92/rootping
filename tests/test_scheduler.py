@@ -98,3 +98,8 @@ async def test_results_callback_gets_each_round(storage: Storage) -> None:
     seen: list[int] = []
     await make(storage, FakeProbe(), on_results=lambda rs: seen.append(len(rs))).run(rounds=2)
     assert seen == [2, 2]
+
+
+async def test_start_and_stop_of_the_service_are_recorded(storage: Storage) -> None:
+    await make(storage, FakeProbe()).run(rounds=1)
+    assert [e["type"] for e in storage.events()] == ["service_start", "service_stop"]

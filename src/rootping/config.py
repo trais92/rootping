@@ -23,6 +23,9 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from rootping.analysis.anomaly import ThresholdsSettings
+from rootping.analysis.detector import IncidentSettings
+from rootping.analysis.rules import RulesSettings
 from rootping.probes.dns import DnsSettings
 from rootping.probes.ping import PingGatewaySettings, PingInternetSettings
 
@@ -70,6 +73,9 @@ class Settings(BaseSettings):
             (siehe :func:`default_database_path`).
         service: Einstellungen des Messdiensts.
         probes: Einstellungen der einzelnen Messungen.
+        thresholds: Schwellen für „auffällig“ pro Messung (``docs/erkennung.md``).
+        incidents: Wann eine Störung beginnt und endet.
+        rules: Zeitfenster und Grenzen der Regel-Diagnose.
     """
 
     model_config = SettingsConfigDict(
@@ -82,6 +88,9 @@ class Settings(BaseSettings):
     database: Path | None = None
     service: ServiceSettings = Field(default_factory=ServiceSettings)
     probes: ProbesSettings = Field(default_factory=ProbesSettings)
+    thresholds: ThresholdsSettings = Field(default_factory=ThresholdsSettings)
+    incidents: IncidentSettings = Field(default_factory=IncidentSettings)
+    rules: RulesSettings = Field(default_factory=RulesSettings)
 
     @classmethod
     def settings_customise_sources(

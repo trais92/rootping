@@ -93,3 +93,29 @@ def test_example_config_equals_defaults() -> None:
     # config.example.toml dokumentiert die Standardwerte; sie darf nicht veralten.
     example = tomllib.loads((REPO_ROOT / "config.example.toml").read_text(encoding="utf-8"))
     assert Settings(**example).model_dump() == Settings().model_dump()
+
+
+def test_every_registered_probe_has_thresholds() -> None:
+    # Eine neue Probe braucht auch Schwellen (docs/erkennung.md, „Ändern“).
+    thresholds = Settings().thresholds.model_dump()
+    thresholds.pop("ignore_errors")
+    assert set(PROBES) == set(thresholds)
+
+
+def test_thresholds_can_be_changed_in_the_file(tmp_path: Path) -> None:
+    path = write(
+        tmp_path,
+        "[thresholds.ping_internet]\nlatency_ms = 40\n[incidents]\nopen_consecutive = 2\n"
+        "[rules]\nlayer_share = 0.5\n",
+    )
+    s = load_settings(path)
+    assert s.thresholds.ping_internet.latency_ms == 40
+    assert s.thresholds.ping_internet.max_ms == 100  # nicht genannt → Standard bleibt
+    assert s.incidents.open_consecutive == 2
+    assert s.rules.layer_share == 0.5
+
+
+def test_threshold_typo_is_reported(tmp_path: Path) -> None:
+    path = write(tmp_path, "[thresholds.ping_internet]\nlatenz_ms = 40\n")
+    with pytest.raises(ConfigError, match=r"thresholds\.ping_internet\.latenz_ms"):
+        load_settings(path)
