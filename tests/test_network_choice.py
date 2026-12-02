@@ -5,7 +5,10 @@ NordVPN (NordLynx-Adapter, VPN-Gateway 10.5.0.1, FritzBox 192.168.178.1).
 Die Regeln selbst stehen in ``docs/netzwerk.md``.
 """
 
-from rootping.platform.common import Interface, NetworkContext, choose_network
+import pytest
+
+from rootping.platform import common
+from rootping.platform.common import Interface, NetworkContext, choose_network, local_address_for
 
 ETHERNET = Interface("Ethernet 2", "192.168.178.1", 25, False, ("192.168.178.1",))
 WLAN = Interface("WLAN", "192.168.0.1", 50, False, ("192.168.0.1",))
@@ -63,3 +66,19 @@ def test_dns_servers_do_not_change_identity() -> None:
     assert NetworkContext("192.168.178.1", "eth0", vpn="wg0") != NetworkContext(
         "192.168.178.1", "eth0"
     )
+
+
+def test_local_address_for_invalid_router_is_empty() -> None:
+    assert local_address_for("kein-router") == ""  # kein gültiger Name, keine IP
+
+
+def test_local_address_for_loopback() -> None:
+    assert local_address_for("127.0.0.1") == "127.0.0.1"
+
+
+def test_with_device_adds_host_and_ip(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(common.socket, "gethostname", lambda: "LAPTOP")
+    monkeypatch.setattr(common, "local_address_for", lambda gateway: "192.168.178.50")
+    ctx = common.with_device(NetworkContext("192.168.178.1", "WLAN", "NordLynx"))
+    assert (ctx.host, ctx.local_ip, ctx.vpn) == ("LAPTOP", "192.168.178.50", "NordLynx")
+    assert ctx != NetworkContext("192.168.178.1", "WLAN", "NordLynx")  # Gerät zählt mit

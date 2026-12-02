@@ -64,7 +64,13 @@ async def test_network_change_is_recorded_once(storage: Storage) -> None:
         await sched.run_round(probe)
     events = storage.events()
     assert [e["type"] for e in events] == ["network_change", "network_change"]
-    assert events[0]["details"]["to"] == {"gateway": "10.8.0.1", "interface": "tun0", "vpn": ""}
+    assert events[0]["details"]["to"] == {
+        "gateway": "10.8.0.1",
+        "interface": "tun0",
+        "vpn": "",
+        "host": "",
+        "local_ip": "",
+    }
     assert events[1]["details"]["to"] is None  # Netz weg
     rows = storage.recent_measurements(limit=10)
     assert rows[0]["context_id"] is None
@@ -98,3 +104,8 @@ async def test_results_callback_gets_each_round(storage: Storage) -> None:
     seen: list[int] = []
     await make(storage, FakeProbe(), on_results=lambda rs: seen.append(len(rs))).run(rounds=2)
     assert seen == [2, 2]
+
+
+async def test_start_and_stop_of_the_service_are_recorded(storage: Storage) -> None:
+    await make(storage, FakeProbe()).run(rounds=1)
+    assert [e["type"] for e in storage.events()] == ["service_start", "service_stop"]

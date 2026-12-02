@@ -1,10 +1,10 @@
 # ADR-007: Werkzeugkette (Python, uv, ruff, Pyright, prek)
 
-- **Status:** angenommen (2026-11-27, Kai)
+- **Status:** angenommen (2026-11-27)
 - **Datum:** 2026-11-26
 
 ## Kontext
-Der Plan nannte „Python 3.12+, uv, ruff, pytest“. Seitdem ist Python 3.15 erschienen, 3.12 bekommt nur noch Sicherheitsupdates, und Kais Grundregeln („leicht änderbar, kein Code ohne Doku“) sollen möglichst automatisch geprüft werden. Details und Quellen: [tech-stack.md](../tech-stack.md), Abschnitte 3.1–3.6.
+Der Plan nannte „Python 3.12+, uv, ruff, pytest“. Seitdem ist Python 3.15 erschienen, 3.12 bekommt nur noch Sicherheitsupdates, und die Grundregeln des Projekts („leicht änderbar, kein Code ohne Doku“) sollen möglichst automatisch geprüft werden. Details und Quellen: [tech-stack.md](../tech-stack.md), Abschnitte 3.1–3.6.
 
 ## Entscheidung
 - **Python:** `requires-python = ">=3.14"`, entwickelt auf 3.15, CI testet 3.14 und 3.15.

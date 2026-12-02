@@ -7,7 +7,6 @@ version = "0.1.0"
 description = "Schlankes Netzwerk-Diagnose-Tool: misst Ping und DNS, speichert in SQLite, ein Claude-Agent erklärt Störungen."
 readme = "README.md"
 requires-python = ">=3.14"
-authors = [{ name = "Kai" }]
 # Untergrenzen = getestete Minor-Versionen (tech-stack.md, Anhang A).
 # Die genauen Versionen hält uv.lock fest.
 dependencies = [

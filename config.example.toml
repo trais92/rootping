@@ -49,3 +49,48 @@ interval = 30
 timeout  = 3
 # Viele VPNs blockieren DNS an fremde Server. true = bei aktivem VPN nur "system" messen.
 only_system_with_vpn = true
+
+# --- Auswertung (Sprint 2) -----------------------------------------------------
+# Erklärung und Beispiele: docs/erkennung.md
+# Tipp: Werte ändern und mit "rootping analyze --since 7d" an alten Daten ausprobieren.
+
+# Stufe 1: Ab wann ist eine Messrunde "auffällig"? Auffällig ist ein Wert, der
+# GRÖSSER als seine Schwelle ist (loss_pct = 0 heißt: jeder Verlust zählt).
+# Eine Kennzahl weglassen = sie wird für diese Messung nicht geprüft.
+# Fehler (z. B. timeout, no_reply) sind immer auffällig, außer sie stehen hier:
+[thresholds]
+ignore_errors = ["blocked", "probe_error"]  # blocked = Testname vom Werbeblocker gesperrt,
+                                            # probe_error = Programmfehler (siehe Log)
+
+[thresholds.ping_gateway]  # Router: im eigenen Netz ist schon wenig Verzögerung ungewöhnlich
+latency_ms = 10   # Mittelwert der Runde
+max_ms     = 100  # langsamstes Echo der Runde (zeigt kurze Lags)
+loss_pct   = 0    # Paketverlust in Prozent
+jitter_ms  = 10   # Schwankung
+
+[thresholds.ping_internet]  # Internet: 60 ms merkt man im Online-Spiel
+latency_ms = 60
+max_ms     = 100
+loss_pct   = 0
+jitter_ms  = 10
+
+[thresholds.dns_lookup]
+latency_ms = 100  # Antwortzeit der DNS-Abfrage
+
+# Stufe 2: Wann wird aus auffälligen Runden eine Störung? Gezählt wird pro
+# Messreihe (Messung + Ziel, z. B. ping_internet → 1.1.1.1).
+[incidents]
+enabled            = true  # Störungserkennung in "rootping run" an/aus
+open_consecutive   = 3     # so viele auffällige Runden hintereinander öffnen eine Störung
+open_burst_count   = 4     # ... oder so viele auffällige Runden
+open_burst_seconds = 120   #     innerhalb so vieler Sekunden (kurze, wiederkehrende Lags)
+close_clean_rounds = 6     # so viele unauffällige Runden hintereinander beenden sie
+settle_seconds     = 20    # nach Start, Messlücke oder Netzwechsel so lange nicht bewerten
+
+# Regel-Diagnose: Welche Schicht ist schuld? (Entscheidungsbaum, docs/diagnose.md)
+[rules]
+window_before_seconds = 30    # Zeitfenster: so viele Sekunden vor dem Beginn der Störung
+window_after_seconds  = 60    # ... bis so viele Sekunden nach der auslösenden Runde
+layer_share           = 0.25  # ab diesem Anteil auffälliger Runden gilt eine Messreihe als gestört
+clean_share           = 0.1   # unter diesem Anteil gilt sie als sauber ("ziel" statt "provider")
+max_evidence          = 5     # so viele einzelne Messungen werden als Beleg gespeichert

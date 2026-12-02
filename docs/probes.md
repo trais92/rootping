@@ -169,7 +169,7 @@ Nicht nötig: Datenbank, Scheduler oder andere Probes anfassen.
 
 - **Unit-Tests:** Der eigentliche Netzwerkaufruf (`echo()` aus `rootping/net/icmp.py`, `query()` aus `rootping/net/dns_query.py`) wird durch eine Fälschung ersetzt. Die Probes nehmen ihn dafür als optionalen Parameter entgegen (`PingInternetProbe(settings, echo=fake)`). So prüft man z. B., dass bei 2 von 10 verlorenen Paketen `loss_pct == 20.0` herauskommt, ohne Netzwerk.
 - **`FakeProbe`:** Eine Probe für Tests, die vorgegebene Ergebnisse liefert. Damit lassen sich Scheduler, Störungserkennung und Regeln testen.
-- **Labor:** Die echten Probes laufen gegen die Container (ab Sprint 2).
+- **Labor:** Die echten Probes laufen gegen die Container (ab Sprint 3). Bis dahin simuliert `tests/labsim.py` die Szenarien ([erkennung.md](erkennung.md#ergebnis-im-simulierten-labor)).
 
 ## Und Traceroute?
 
@@ -182,4 +182,4 @@ Ping läuft auf beiden Systemen **ohne Adminrechte**, aber über verschiedene We
 - **Windows:** Windows-ICMP-API `IcmpSendEcho2` aus `Iphlpapi.dll` über `ctypes`, derselbe Weg wie `ping.exe`. `icmplib` scheidet hier aus, weil es unter Windows immer einen Raw Socket öffnet und damit Admin braucht (Befund B1). Laufzeiten kommen in ganzen Millisekunden.
 - **Linux:** ICMP-Datagram-Socket über `icmplib` (`async_ping(count=1, privileged=False)`). Voraussetzung: `net.ipv4.ping_group_range` erlaubt die Gruppe des Nutzers (Befund B3). Ist das nicht so, meldet RootPing das beim Start mit einer verständlichen Anleitung.
 
-Beides steckt hinter einer Funktion `echo(target, timeout) -> float | None` in `rootping/net/icmp.py`. Die Windows-Umsetzung prüft ein Spike am Anfang von Sprint 1 auf Kais PC **ohne erhöhte Rechte** (GitHub-Windows-Runner laufen als Admin). Notlösung, falls die API wider Erwarten scheitert: System-`ping` aufrufen. Ein Wechsel betrifft nur `icmp.py`.
+Beides steckt hinter einer Funktion `echo(target, timeout) -> float | None` in `rootping/net/icmp.py`. Die Windows-Umsetzung prüft ein Spike am Anfang von Sprint 1 auf einem normalen Windows-Rechner **ohne erhöhte Rechte** (GitHub-Windows-Runner laufen als Admin). Notlösung, falls die API wider Erwarten scheitert: System-`ping` aufrufen. Ein Wechsel betrifft nur `icmp.py`.

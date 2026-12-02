@@ -1,14 +1,17 @@
 """Kommandozeile von RootPing (Typer).
 
-Befehle in Sprint 1:
+Befehle:
 
-- ``rootping run``: Messdienst starten (läuft bis Strg+C).
+- ``rootping run``: Messdienst starten (läuft bis Strg+C), mit Störungserkennung.
 - ``rootping check``: Umgebung prüfen: Konfiguration, Ping-Rechte, Router,
   ein paar Test-Pings und je eine DNS-Abfrage. Gedacht als erster Schritt auf einem neuen Rechner,
   z. B. für den Windows-Test ohne Adminrechte (``docs/ping.md``).
+- ``rootping status``: aktueller Stand, letzte Stunde und letzte Störungen (nur lesend).
+- ``rootping analyze``: Störungserkennung und Regel-Diagnose über alte Messungen
+  nachspielen, z. B. um neue Schwellen auszuprobieren (nur lesend, speichert nichts).
 
-Die CLI enthält keine Logik, sie ruft nur ``config``, ``service`` und
-``platform`` auf. Ausgaben an den Menschen gehen über ``typer.echo``.
+Die CLI enthält keine Logik, sie ruft nur ``config``, ``service``, ``platform``
+und ``analysis`` auf. Ausgaben an den Menschen gehen über ``typer.echo``.
 """
 
 import asyncio
@@ -20,13 +23,17 @@ from typing import Annotated
 import typer
 
 from rootping import __version__, platform
+from rootping.analysis import report
+from rootping.analysis.engine import MemorySink, Notice
 from rootping.config import ConfigError, Settings, default_config_path, load_settings
 from rootping.logsetup import setup_logging
 from rootping.net import icmp, resolve
 from rootping.probes.base import ProbeResult
 from rootping.probes.dns import DnsProbe
 from rootping.probes.ping import ECHO_PERIOD_S, fixed_rate_echoes, is_ipv4
-from rootping.service import run_service
+from rootping.service import build_analyzer, build_probes, run_service
+from rootping.storage import MigrationError, Storage
+from rootping.timeutil import utc_now
 
 app = typer.Typer(
     help="RootPing: misst Ping zum Router und ins Internet und speichert alles in SQLite.",
@@ -80,6 +87,24 @@ def _print_results(results: Sequence[ProbeResult]) -> None:
         typer.echo(_format_result(result))
 
 
+def _print_notice(notice: Notice) -> None:
+    """Gibt eine Meldung der Störungserkennung hervorgehoben in der Konsole aus."""
+    typer.echo(f">>> {report.notice_text(notice)}")
+
+
+def _open_read_only(settings: Settings) -> Storage:
+    """Öffnet die Datenbank nur lesend oder beendet mit einer Meldung (Exit-Code 1)."""
+    path = settings.database_path()
+    if not path.is_file():
+        typer.echo(f"Keine Datenbank unter {path}. Erst 'rootping run' starten.", err=True)
+        raise typer.Exit(code=1)
+    try:
+        return Storage.open(path, read_only=True)
+    except MigrationError as err:
+        typer.echo(str(err), err=True)
+        raise typer.Exit(code=1) from err
+
+
 @app.command()
 def run(
     config: ConfigOption = None,
@@ -100,7 +125,9 @@ def run(
     typer.echo(f"RootPing {__version__} – Datenbank: {settings.database_path()}")
     typer.echo(f"Log-Datei: {log_file}. Beenden mit Strg+C.")
     try:
-        asyncio.run(run_service(settings, rounds=rounds, on_results=_print_results))
+        asyncio.run(
+            run_service(settings, rounds=rounds, on_results=_print_results, on_notice=_print_notice)
+        )
     except KeyboardInterrupt:
         typer.echo("Beendet.")
 
@@ -125,6 +152,7 @@ def check(config: ConfigOption = None) -> None:
     if context is None:
         typer.echo("Router:        nicht gefunden (keine Standardroute, kein Netz?)")
     else:
+        typer.echo(f"Gerät:         {context.host or '?'}, eigene IP {context.local_ip or '?'}")
         typer.echo(f"Router:        {context.gateway} über {context.interface}")
         if context.vpn:
             typer.echo(
@@ -178,6 +206,51 @@ async def _test_network(settings: Settings, context: platform.NetworkContext | N
         else:
             shown = f"FEHLER: {result.error}"
         typer.echo(f"  {target:<15} {shown}")
+
+
+@app.command()
+def status(config: ConfigOption = None) -> None:
+    """Zeigt den aktuellen Stand, die letzte Stunde und die letzten Störungen."""
+    settings = _load(config)
+    typer.echo(f"RootPing {__version__} – Datenbank: {settings.database_path()}")
+    with _open_read_only(settings) as storage:
+        for line in report.status_lines(storage, settings.thresholds, utc_now()):
+            typer.echo(line)
+
+
+@app.command()
+def analyze(
+    config: ConfigOption = None,
+    since: Annotated[
+        str,
+        typer.Option(help="Zeitraum bis jetzt, z. B. 30m, 24h, 7d oder all (alles)."),
+    ] = "24h",
+    details: Annotated[
+        bool, typer.Option("--details", "-d", help="Auch Empfehlungen und Belege zeigen.")
+    ] = False,
+) -> None:
+    """Spielt Störungserkennung und Regel-Diagnose über alte Messungen nach (speichert nichts).
+
+    Gedacht zum Ausprobieren: Schwellen in der Konfiguration ändern, dann
+    'rootping analyze' erneut aufrufen und vergleichen.
+    """
+    settings = _load(config)
+    now = utc_now()
+    try:
+        start = report.parse_since(since, now)
+    except ValueError as err:
+        typer.echo(str(err), err=True)
+        raise typer.Exit(code=2) from err
+    with _open_read_only(settings) as storage:
+        sink = MemorySink()
+        analyzer = build_analyzer(settings, storage, sink, build_probes(settings))
+        analyzer.start_at(start)
+        analyzer.process_new()
+        analyzer.finish()
+        period = "alle Messungen" if start is None else f"seit {report.local(start)}"
+        lines = report.analyze_lines(analyzer.stats, sink, period=period, now=now, details=details)
+    for line in lines:
+        typer.echo(line)
 
 
 @app.callback()

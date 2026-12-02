@@ -1,6 +1,6 @@
-# Architektur (Stand Sprint 1)
+# Architektur (Stand Sprint 2)
 
-> Stand 27.11.2026 · beschreibt den Code unter `src/rootping/` · gehört zu [projektplan.md](projektplan.md)
+> Stand 29.11.2026 · beschreibt den Code unter `src/rootping/` · gehört zu [projektplan.md](projektplan.md)
 
 Diese Seite ist die Landkarte des Codes: welche Module es gibt, wer wen aufruft und wo man etwas ändert. Die Gründe für die großen Entscheidungen stehen in den [ADRs](adr/README.md).
 
@@ -8,7 +8,7 @@ Diese Seite ist die Landkarte des Codes: welche Module es gibt, wer wen aufruft 
 
 ```mermaid
 flowchart LR
-  cli["cli.py<br>run · check"] --> service["service.py"]
+  cli["cli.py<br>run · check · status · analyze"] --> service["service.py"]
   cli --> config["config.py<br>TOML + Umgebung"]
   service --> sched["scheduler.py<br>Takt · Sicherheitsnetz"]
   service --> reg["probes/__init__.py<br>PROBES-Liste"]
@@ -21,17 +21,25 @@ flowchart LR
   ping -. Router .-> plat
   sched -. Router .-> plat
   sched -- ProbeResult --> storage[("storage/<br>SQLite")]
+  service --> engine["analysis/engine.py<br>Analyzer"]
+  sched -. nach jeder Runde .-> engine
+  engine --> anomaly["analysis/anomaly.py<br>Stufe 1"]
+  engine --> detector["analysis/detector.py<br>Stufe 2"]
+  engine --> rules["analysis/rules.py<br>Regel-Baseline"]
+  engine <--> storage
+  cli -. status · analyze .-> report["analysis/report.py<br>Texte"]
+  report --> engine
 ```
 
-**Lesart:** Pfeile zeigen „ruft auf“. Die Probes geben ihre Ergebnisse an den Scheduler zurück; **nur der Scheduler** schreibt über `storage` in die Datenbank.
+**Lesart:** Pfeile zeigen „ruft auf“. Die Probes geben ihre Ergebnisse an den Scheduler zurück; der Scheduler schreibt Messungen und Ereignisse über `storage` in die Datenbank. Nach jeder Runde liest der `Analyzer` das Neue und schreibt Störungen und Diagnosen, im selben Event-Loop, also nie gleichzeitig mit dem Scheduler ([ADR-013](adr/013-auswertung-aus-der-datenbank.md)).
 
 ## Module
 
 | Modul | Aufgabe | Ändern, wenn … | Doku |
 |---|---|---|---|
-| `cli.py` | Befehle `rootping run` und `rootping check`, nur Ein- und Ausgabe | ein Befehl dazukommt | [entwicklung.md](entwicklung.md) |
+| `cli.py` | Befehle `run`, `check`, `status`, `analyze`, nur Ein- und Ausgabe | ein Befehl dazukommt | [entwicklung.md](entwicklung.md), [erkennung.md](erkennung.md#befehle) |
 | `config.py` | Konfiguration lesen und prüfen (pydantic-settings) | eine Einstellung dazukommt | [konfiguration.md](konfiguration.md) |
-| `service.py` | Baut aus der Konfiguration die Probes und startet den Scheduler | selten | [messdienst.md](messdienst.md) |
+| `service.py` | Baut aus der Konfiguration Probes, Scheduler und Analyzer und startet sie | selten | [messdienst.md](messdienst.md) |
 | `scheduler.py` | Fester Takt, Fehlerfang, Messlücken, Netzwechsel, Speichern | sich am Ablauf etwas ändert | [messdienst.md](messdienst.md) |
 | `probes/base.py` | Schnittstelle `Probe`, `ProbeResult`, `ProbeSettings` | nie ohne ADR | [probes.md](probes.md) |
 | `probes/ping.py` | Ping-Runde: 1 Echo pro Sekunde, Zusammenfassung | sich die Ping-Messung ändert | [ping.md](ping.md) |
@@ -42,6 +50,12 @@ flowchart LR
 | `net/resolve.py` | Namen über das Betriebssystem auflösen (nur Ping-Ziele mit `allow_hostnames`) | sich die Auflösung ändert | [ping.md](ping.md#websites-gezielt-testen) |
 | `platform/` | Alles Betriebssystem-Spezifische (Ping, Router, VPN, DNS-Server der Karte) | Windows- oder Linux-Verhalten | [ping.md](ping.md), [netzwerk.md](netzwerk.md) |
 | `storage/` | Einziger Datenbankzugriff, Migrationen | sich das Schema ändert | [datenmodell.md](datenmodell.md) |
+| `analysis/model.py` | Datentypen: Messung, Ereignis, Störung, Diagnose, Wertelisten (`Layer`, `Source`, `EndReason`) | ein Feld dazukommt | [datenmodell.md](datenmodell.md) |
+| `analysis/anomaly.py` | Stufe 1: Ist eine Runde auffällig? Schwellen `[thresholds]` | sich eine Schwelle oder Kennzahl ändert | [erkennung.md](erkennung.md#stufe-1-auffälligkeit) |
+| `analysis/detector.py` | Stufe 2: Beginn und Ende einer Störung (Zustandsmaschine) | sich Öffnen oder Schließen ändert | [erkennung.md](erkennung.md#stufe-2-störungen) |
+| `analysis/rules.py` | Regel-Baseline: Entscheidungsbaum, Texte, Empfehlungen | sich eine Regel ändert | [erkennung.md](erkennung.md#die-regel-baseline) |
+| `analysis/engine.py` | Liest neue Zeilen, verbindet die Schritte, schreibt in eine Senke (Datenbank oder Speicher) | selten | [ADR-013](adr/013-auswertung-aus-der-datenbank.md) |
+| `analysis/report.py` | Texte für `status` und `analyze` | sich die Ausgabe ändert | [erkennung.md](erkennung.md#befehle) |
 | `logsetup.py` | Logging in Konsole (stderr) und Datei | selten | – |
 | `timeutil.py` | Zeitstempel in UTC und genau einem Format | nie | [datenmodell.md](datenmodell.md) |
 
@@ -50,10 +64,11 @@ flowchart LR
 1. **Messen und Speichern sind getrennt.** Eine Probe kennt keine Datenbank. Dadurch läuft sie unverändert im Labor und ist ohne Datenbank testbar.
 2. **Betriebssystem-Unterschiede stecken nur in `platform/`.** Der Rest weiß nicht, ob er unter Windows oder Linux läuft.
 3. **Keine fest verdrahteten Werte.** Ziele, Intervalle und Timeouts kommen aus der Konfiguration. Ausnahme mit Begründung: der feste Echo-Abstand von 1 s ([ADR-006](adr/006-ping-ueber-betriebssystem-schnittstellen.md)).
-4. **Ein Thread, ein Event-Loop.** Alles läuft in `asyncio`. Einzige Ausnahme: der blockierende Windows-Ping läuft über `asyncio.to_thread`. Deshalb gibt es nie zwei gleichzeitige Schreibzugriffe auf die Datenbank.
-5. **Fehler sind Daten.** Ein nicht erreichbares Ziel ist kein Absturz, sondern eine Zeile mit `ok = 0` und einem festen Fehlercode ([datenmodell.md](datenmodell.md#fehlercodes)).
-6. **Kein Code ohne Doku.** ruff prüft in der CI, dass jedes Modul und jede öffentliche Funktion einen Docstring hat.
-7. **Tests ohne Internet.** Netzwerkaufrufe werden in Tests ersetzt. Echte Pings gehen nur an `127.0.0.1`, echte DNS-Abfragen nur an einen Test-Server auf `127.0.0.1`.
+4. **Ein Thread, ein Event-Loop.** Alles läuft in `asyncio`. Einzige Ausnahme: der blockierende Windows-Ping läuft über `asyncio.to_thread`. Deshalb gibt es nie zwei gleichzeitige Schreibzugriffe auf die Datenbank, auch nicht durch die Störungserkennung.
+5. **Fachlogik ohne Datenbank.** Auffälligkeit, Störungserkennung und Regeln sind reine Funktionen bzw. eine Zustandsmaschine. Nur `analysis/engine.py` kennt `storage`. So laufen dieselben Regeln live, nachträglich (`rootping analyze`) und später beim Agenten.
+6. **Fehler sind Daten.** Ein nicht erreichbares Ziel ist kein Absturz, sondern eine Zeile mit `ok = 0` und einem festen Fehlercode ([datenmodell.md](datenmodell.md#fehlercodes)).
+7. **Kein Code ohne Doku.** ruff prüft in der CI, dass jedes Modul und jede öffentliche Funktion einen Docstring hat.
+8. **Tests ohne Internet.** Netzwerkaufrufe werden in Tests ersetzt. Echte Pings gehen nur an `127.0.0.1`, echte DNS-Abfragen nur an einen Test-Server auf `127.0.0.1`.
 
 ## Sicherheit
 

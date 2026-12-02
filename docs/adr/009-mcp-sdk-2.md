@@ -1,6 +1,6 @@
 # ADR-009: MCP-Server mit dem offiziellen SDK 2.x, nur stdio, nur lesend
 
-- **Status:** angenommen (2026-11-27, Kai)
+- **Status:** angenommen (2026-11-27)
 - **Datum:** 2026-11-26
 
 ## Kontext

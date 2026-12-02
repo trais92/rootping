@@ -29,14 +29,26 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, Self
 
+from rootping.analysis.model import (
+    Diagnosis,
+    EndReason,
+    Event,
+    Incident,
+    Layer,
+    Measurement,
+    Source,
+)
 from rootping.platform.common import NetworkContext
 from rootping.probes.base import ProbeResult
-from rootping.timeutil import to_iso
+from rootping.timeutil import from_iso, to_iso
 
 log = logging.getLogger(__name__)
 
 SLOW_COMMIT_MS = 50.0
 """Ab dieser Dauer wird ein Commit als Warnung geloggt (Windows: Virenscanner, NTFS)."""
+
+INCIDENT_SCHEMA_VERSION = 2
+"""Ab dieser Schema-Version gibt es ``incidents`` und ``diagnoses`` (Migration 002)."""
 
 _MIGRATION_NAME = re.compile(r"^(\d{3})_[a-z0-9_]+\.sql$")
 
@@ -48,6 +60,10 @@ class EventType(StrEnum):
     """Messlücke, z. B. nach dem Ruhezustand."""
     NETWORK_CHANGE = "network_change"
     """Router, Netzwerkkarte oder VPN haben sich geändert (anderes WLAN, VPN an/aus)."""
+    SERVICE_START = "service_start"
+    """Der Messdienst wurde gestartet (für die Störungserkennung: Einschwingzeit)."""
+    SERVICE_STOP = "service_stop"
+    """Der Messdienst wurde ordentlich beendet (fehlt nach Absturz oder Stromausfall)."""
 
 
 class MigrationError(RuntimeError):
@@ -176,27 +192,152 @@ class Storage:
         rows = self._conn.execute("SELECT * FROM events ORDER BY ts, id")
         return [dict(row) | {"details": json.loads(row["details"])} for row in rows]
 
+    def last_ids(self) -> tuple[int, int]:
+        """Gibt die höchste ID in ``measurements`` und in ``events`` zurück (0, wenn leer).
+
+        Die Störungserkennung merkt sich damit, bis wohin sie gelesen hat.
+        """
+        m = self._conn.execute("SELECT COALESCE(MAX(id), 0) FROM measurements").fetchone()[0]
+        e = self._conn.execute("SELECT COALESCE(MAX(id), 0) FROM events").fetchone()[0]
+        return int(m), int(e)
+
+    def measurements_after(self, after_id: int, limit: int = 1000) -> list[Measurement]:
+        """Gibt Messungen mit einer ID größer als ``after_id`` zurück, aufsteigend nach ID.
+
+        Args:
+            after_id: Zuletzt verarbeitete ID (0 = von Anfang an).
+            limit: Höchstzahl der Zeilen pro Aufruf.
+
+        Returns:
+            Die Messungen in der Reihenfolge, in der sie gespeichert wurden.
+        """
+        rows = self._conn.execute(
+            "SELECT * FROM measurements WHERE id > ? ORDER BY id LIMIT ?", (after_id, limit)
+        )
+        return [_to_measurement(row) for row in rows]
+
+    def events_after(self, after_id: int) -> list[Event]:
+        """Gibt Ereignisse mit einer ID größer als ``after_id`` zurück, aufsteigend nach ID.
+
+        Args:
+            after_id: Zuletzt verarbeitete ID (0 = von Anfang an).
+        """
+        rows = self._conn.execute("SELECT * FROM events WHERE id > ? ORDER BY id", (after_id,))
+        return [_to_event(row) for row in rows]
+
+    def measurements_between(self, start: datetime, end: datetime) -> list[Measurement]:
+        """Gibt alle Messungen mit ``start <= ts <= end`` zurück, nach Zeit sortiert.
+
+        Args:
+            start: Beginn des Zeitfensters.
+            end: Ende des Zeitfensters (einschließlich).
+        """
+        rows = self._conn.execute(
+            "SELECT * FROM measurements WHERE ts >= ? AND ts <= ? ORDER BY ts, id",
+            (to_iso(start), to_iso(end)),
+        )
+        return [_to_measurement(row) for row in rows]
+
+    def first_id_since(self, since: datetime) -> int:
+        """Gibt die ID der ersten Messung ab ``since`` minus 1 zurück (Startpunkt zum Nachspielen).
+
+        Returns:
+            Eine ID, nach der man mit :meth:`measurements_after` weiterliest;
+            die höchste ID, wenn es keine Messung ab ``since`` gibt.
+        """
+        row = self._conn.execute(
+            "SELECT MIN(id) FROM measurements WHERE ts >= ?", (to_iso(since),)
+        ).fetchone()
+        if row[0] is None:
+            return self.last_ids()[0]
+        return int(row[0]) - 1
+
+    def event_id_before(self, since: datetime) -> int:
+        """Gibt die höchste ID eines Ereignisses vor ``since`` zurück (0, wenn keins)."""
+        row = self._conn.execute(
+            "SELECT COALESCE(MAX(id), 0) FROM events WHERE ts < ?", (to_iso(since),)
+        ).fetchone()
+        return int(row[0])
+
+    def latest_measurement_ts(self) -> datetime | None:
+        """Gibt den Zeitpunkt der neuesten Messung zurück oder ``None`` ohne Messungen."""
+        row = self._conn.execute("SELECT MAX(ts) FROM measurements").fetchone()
+        return from_iso(row[0]) if row[0] else None
+
+    def context(self, context_id: int | None) -> NetworkContext | None:
+        """Gibt den Netzwerk-Kontext zu einer ID zurück (``None`` bei ``None`` oder unbekannt)."""
+        if context_id is None:
+            return None
+        row = self._conn.execute(
+            "SELECT gateway, interface, vpn, host, local_ip FROM network_contexts WHERE id = ?",
+            (context_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return NetworkContext(
+            row["gateway"], row["interface"], row["vpn"], host=row["host"], local_ip=row["local_ip"]
+        )
+
+    def has_incident_tables(self) -> bool:
+        """Ob die Tabellen für Störungen und Diagnosen existieren (Schema-Version ab 2).
+
+        Eine nur lesend geöffnete, ältere Datenbank wird nicht migriert und hat sie
+        noch nicht.
+        """
+        return self.schema_version() >= INCIDENT_SCHEMA_VERSION
+
+    def incidents(self, limit: int = 20) -> list[Incident]:
+        """Gibt die neuesten Störungen zurück, neueste zuerst."""
+        rows = self._conn.execute(
+            "SELECT * FROM incidents ORDER BY start_ts DESC, id DESC LIMIT ?", (limit,)
+        )
+        return [_to_incident(row) for row in rows]
+
+    def open_incidents(self) -> list[Incident]:
+        """Gibt alle Störungen ohne Ende zurück, älteste zuerst."""
+        rows = self._conn.execute("SELECT * FROM incidents WHERE end_ts IS NULL ORDER BY id")
+        return [_to_incident(row) for row in rows]
+
+    def incidents_without_diagnosis(self, source: Source) -> list[Incident]:
+        """Gibt Störungen zurück, zu denen es noch keine Diagnose von ``source`` gibt."""
+        rows = self._conn.execute(
+            "SELECT * FROM incidents i WHERE NOT EXISTS "
+            "(SELECT 1 FROM diagnoses d WHERE d.incident_id = i.id AND d.source = ?) ORDER BY id",
+            (source.value,),
+        )
+        return [_to_incident(row) for row in rows]
+
+    def diagnoses(self, incident_id: int) -> list[Diagnosis]:
+        """Gibt alle Diagnosen einer Störung zurück, älteste zuerst."""
+        rows = self._conn.execute(
+            "SELECT * FROM diagnoses WHERE incident_id = ? ORDER BY id", (incident_id,)
+        )
+        return [_to_diagnosis(row) for row in rows]
+
     # --- Schreiben --------------------------------------------------------------
 
     def context_id_for(self, context: NetworkContext, seen_at: datetime) -> int:
         """Gibt die ID des Netzwerk-Kontexts zurück und legt ihn bei Bedarf an.
 
         Args:
-            context: Router, Netzwerkkarte und VPN.
+            context: Router, Netzwerkkarte, VPN, Rechnername und eigene IP.
             seen_at: Zeitpunkt, an dem der Kontext beobachtet wurde (für ``first_seen``).
 
         Returns:
             Die ID in ``network_contexts``.
         """
+        key = (context.gateway, context.interface, context.vpn, context.host, context.local_ip)
         with self._transaction():
             self._conn.execute(
-                "INSERT INTO network_contexts (gateway, interface, vpn, first_seen) "
-                "VALUES (?, ?, ?, ?) ON CONFLICT (gateway, interface, vpn) DO NOTHING",
-                (context.gateway, context.interface, context.vpn, to_iso(seen_at)),
+                "INSERT INTO network_contexts "
+                "(gateway, interface, vpn, host, local_ip, first_seen) VALUES (?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT (gateway, interface, vpn, host, local_ip) DO NOTHING",
+                (*key, to_iso(seen_at)),
             )
             row = self._conn.execute(
-                "SELECT id FROM network_contexts WHERE gateway = ? AND interface = ? AND vpn = ?",
-                (context.gateway, context.interface, context.vpn),
+                "SELECT id FROM network_contexts WHERE gateway = ? AND interface = ? AND vpn = ? "
+                "AND host = ? AND local_ip = ?",
+                key,
             ).fetchone()
         return int(row["id"])
 
@@ -235,6 +376,74 @@ class Storage:
                 (to_iso(ts), event_type.value, context_id, json.dumps(details or {})),
             )
 
+    def open_incident(
+        self, start_ts: datetime, trigger: dict[str, Any], context_id: int | None
+    ) -> int:
+        """Speichert eine neue, offene Störung.
+
+        Args:
+            start_ts: Beginn der Störung.
+            trigger: Was die Erkennung ausgelöst hat (wird als JSON gespeichert).
+            context_id: Netzwerk-Kontext oder ``None``.
+
+        Returns:
+            Die ID der Störung.
+        """
+        with self._transaction():
+            cursor = self._conn.execute(
+                "INSERT INTO incidents (start_ts, trigger, context_id) VALUES (?, ?, ?)",
+                (to_iso(start_ts), json.dumps(trigger), context_id),
+            )
+        return int(cursor.lastrowid or 0)
+
+    def close_incident(self, incident_id: int, end_ts: datetime, reason: EndReason) -> None:
+        """Beendet eine Störung.
+
+        Args:
+            incident_id: Die Störung.
+            end_ts: Ende der Störung.
+            reason: Warum sie endet.
+        """
+        with self._transaction():
+            self._conn.execute(
+                "UPDATE incidents SET end_ts = ?, end_reason = ? WHERE id = ? AND end_ts IS NULL",
+                (to_iso(end_ts), reason.value, incident_id),
+            )
+
+    def add_diagnosis(self, diagnosis: Diagnosis) -> int:
+        """Speichert eine Diagnose (von den Regeln oder, später, vom Agenten).
+
+        Args:
+            diagnosis: Die Diagnose; ``diagnosis.id`` wird ignoriert.
+
+        Returns:
+            Die ID der Diagnose.
+        """
+        d = diagnosis
+        with self._transaction():
+            cursor = self._conn.execute(
+                "INSERT INTO diagnoses (incident_id, source, layer, other_layers, cause, "
+                "confidence, evidence, recommendation, model, tokens_in, tokens_out, cost_usd, "
+                "duration_ms, created_ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    d.incident_id,
+                    d.source.value,
+                    d.layer.value,
+                    json.dumps([layer.value for layer in d.other_layers]),
+                    d.cause,
+                    d.confidence,
+                    json.dumps(d.evidence, ensure_ascii=False),
+                    d.recommendation,
+                    d.model,
+                    d.tokens_in,
+                    d.tokens_out,
+                    d.cost_usd,
+                    d.duration_ms,
+                    to_iso(d.created_ts),
+                ),
+            )
+        return int(cursor.lastrowid or 0)
+
     @contextmanager
     def _transaction(self) -> Iterator[None]:
         """Alles im Block gilt ganz oder gar nicht: Commit am Ende, Rollback bei Fehler.
@@ -272,6 +481,63 @@ def _measurement_rows(
         )
 
 
+def _to_measurement(row: sqlite3.Row) -> Measurement:
+    """Wandelt eine Zeile aus ``measurements`` in eine :class:`Measurement` um."""
+    return Measurement(
+        id=row["id"],
+        ts=from_iso(row["ts"]),
+        probe=row["probe"],
+        target=row["target"],
+        ok=bool(row["ok"]),
+        latency_ms=row["latency_ms"],
+        loss_pct=row["loss_pct"],
+        jitter_ms=row["jitter_ms"],
+        max_ms=row["max_ms"],
+        error=row["error"],
+        context_id=row["context_id"],
+    )
+
+
+def _to_event(row: sqlite3.Row) -> Event:
+    """Wandelt eine Zeile aus ``events`` in ein :class:`Event` um."""
+    return Event(
+        id=row["id"], ts=from_iso(row["ts"]), type=row["type"], context_id=row["context_id"]
+    )
+
+
+def _to_incident(row: sqlite3.Row) -> Incident:
+    """Wandelt eine Zeile aus ``incidents`` in ein :class:`Incident` um."""
+    return Incident(
+        id=row["id"],
+        start_ts=from_iso(row["start_ts"]),
+        trigger=json.loads(row["trigger"]),
+        context_id=row["context_id"],
+        end_ts=from_iso(row["end_ts"]) if row["end_ts"] else None,
+        end_reason=EndReason(row["end_reason"]) if row["end_reason"] else None,
+    )
+
+
+def _to_diagnosis(row: sqlite3.Row) -> Diagnosis:
+    """Wandelt eine Zeile aus ``diagnoses`` in eine :class:`Diagnosis` um."""
+    return Diagnosis(
+        id=row["id"],
+        incident_id=row["incident_id"],
+        source=Source(row["source"]),
+        layer=Layer(row["layer"]),
+        other_layers=[Layer(value) for value in json.loads(row["other_layers"])],
+        cause=row["cause"],
+        confidence=row["confidence"],
+        evidence=json.loads(row["evidence"]),
+        recommendation=row["recommendation"],
+        model=row["model"],
+        tokens_in=row["tokens_in"],
+        tokens_out=row["tokens_out"],
+        cost_usd=row["cost_usd"],
+        duration_ms=row["duration_ms"],
+        created_ts=from_iso(row["created_ts"]),
+    )
+
+
 def _migrate(conn: sqlite3.Connection) -> None:
     """Spielt alle fehlenden Migrationen der Reihe nach ein, jede in eigener Transaktion.
 
@@ -290,10 +556,22 @@ def _migrate(conn: sqlite3.Connection) -> None:
         )
     for number, sql in migrations[current:]:
         log.info("Datenbank-Migration %03d wird eingespielt", number)
-        # Alles in einer Transaktion: Entweder die ganze Migration gilt oder nichts.
+        # Fremdschlüssel-Prüfung aus, damit eine Migration eine Tabelle neu aufbauen
+        # darf (SQLite-Doku „Making Other Kinds Of Table Schema Changes“). Geht nur
+        # außerhalb einer Transaktion. Vor dem COMMIT werden alle Verweise geprüft.
+        conn.execute("PRAGMA foreign_keys = OFF")
         try:
-            conn.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {number};\nCOMMIT;")
-        except sqlite3.Error:
+            # Alles in einer Transaktion: Entweder die ganze Migration gilt oder nichts.
+            conn.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {number};")
+            broken = conn.execute("PRAGMA foreign_key_check").fetchall()
+            if broken:
+                raise MigrationError(
+                    f"Migration {number:03d} hinterlässt {len(broken)} ungültige Verweise."
+                )
+            conn.execute("COMMIT")
+        except sqlite3.Error, MigrationError:
             if conn.in_transaction:
                 conn.execute("ROLLBACK")
             raise
+        finally:
+            conn.execute("PRAGMA foreign_keys = ON")

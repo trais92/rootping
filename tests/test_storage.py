@@ -1,11 +1,12 @@
 """Tests für die Speicherung: Migrationen, Schreiben, Lesen, Schutzmechanismen."""
 
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
+from rootping.analysis.model import Diagnosis, EndReason, Layer, Source
 from rootping.platform import NetworkContext
 from rootping.probes.base import ProbeResult
 from rootping.storage import EventType, MigrationError, Storage
@@ -120,3 +121,150 @@ def test_database_from_newer_version_is_refused(tmp_path: Path) -> None:
 def test_migration_files_are_numbered_without_gaps() -> None:
     numbers = [number for number, _ in load_migrations()]
     assert numbers == list(range(1, len(numbers) + 1))
+
+
+# --- Sprint 2: Störungen und Diagnosen ------------------------------------------
+
+
+def make_diagnosis(incident_id: int) -> Diagnosis:
+    return Diagnosis(
+        incident_id=incident_id,
+        source=Source.RULES,
+        layer=Layer.PROVIDER,
+        cause="Alle Internet-Ziele gestört",
+        recommendation="Provider prüfen",
+        confidence=0.5,
+        evidence=[{"measurement_id": None, "note": "Verlust 30 % – ü"}],
+        duration_ms=3,
+        created_ts=TS,
+    )
+
+
+def test_incident_roundtrip(storage: Storage) -> None:
+    ctx = storage.context_id_for(NetworkContext("192.168.178.1", "eth0"), TS)
+    incident_id = storage.open_incident(TS, {"probe": "ping_internet", "rule": "anhaltend"}, ctx)
+    [open_one] = storage.open_incidents()
+    assert open_one.id == incident_id
+    assert open_one.end_ts is None
+    assert open_one.end_reason is None
+    assert open_one.trigger == {"probe": "ping_internet", "rule": "anhaltend"}
+
+    end = TS + timedelta(minutes=3)
+    storage.close_incident(incident_id, end, EndReason.RESOLVED)
+    storage.close_incident(incident_id, end + timedelta(hours=1), EndReason.GAP)  # schon zu
+    [closed] = storage.incidents()
+    assert storage.open_incidents() == []
+    assert (closed.end_ts, closed.end_reason) == (end, EndReason.RESOLVED)
+
+
+def test_end_ts_and_end_reason_only_together(storage: Storage) -> None:
+    incident_id = storage.open_incident(TS, {}, None)
+    with pytest.raises(sqlite3.IntegrityError):
+        storage._conn.execute(
+            "UPDATE incidents SET end_ts = '2026-01-01' WHERE id = ?", (incident_id,)
+        )
+
+
+def test_diagnosis_roundtrip_keeps_umlauts_and_lists(storage: Storage) -> None:
+    incident_id = storage.open_incident(TS, {}, None)
+    assert storage.incidents_without_diagnosis(Source.RULES)[0].id == incident_id
+    storage.add_diagnosis(make_diagnosis(incident_id))
+    [d] = storage.diagnoses(incident_id)
+    assert d.id is not None
+    assert d.layer is Layer.PROVIDER
+    assert d.other_layers == []
+    assert d.evidence == [{"measurement_id": None, "note": "Verlust 30 % – ü"}]
+    assert d.model is None
+    assert d.cost_usd is None
+    assert storage.incidents_without_diagnosis(Source.RULES) == []
+    assert len(storage.incidents_without_diagnosis(Source.AGENT)) == 1
+
+
+def test_diagnosis_needs_an_existing_incident(storage: Storage) -> None:
+    with pytest.raises(sqlite3.IntegrityError):
+        storage.add_diagnosis(make_diagnosis(999))
+
+
+def test_reading_measurements_for_analysis(storage: Storage) -> None:
+    rows = [result(ts=TS + timedelta(seconds=s), target=t) for s in (0, 10, 20) for t in ("a", "b")]
+    storage.save_measurements(rows, None)
+    assert storage.last_ids() == (6, 0)
+    after = storage.measurements_after(2, limit=3)
+    assert [m.id for m in after] == [3, 4, 5]
+    assert after[0].ts == TS + timedelta(seconds=10)
+    assert after[0].ok is True
+    assert after[0].loss_pct == 10.0
+    window = storage.measurements_between(TS + timedelta(seconds=10), TS + timedelta(seconds=20))
+    assert len(window) == 4
+    assert storage.first_id_since(TS + timedelta(seconds=15)) == 4
+    assert storage.first_id_since(TS + timedelta(hours=1)) == 6  # nichts mehr: ans Ende
+    assert storage.latest_measurement_ts() == TS + timedelta(seconds=20)
+
+
+def test_reading_events_for_analysis(storage: Storage) -> None:
+    storage.add_event(EventType.SERVICE_START, TS, None)
+    storage.add_event(EventType.GAP, TS + timedelta(minutes=5), None)
+    assert [e.type for e in storage.events_after(0)] == ["service_start", "gap"]
+    assert [e.type for e in storage.events_after(1)] == ["gap"]
+    assert storage.event_id_before(TS + timedelta(minutes=1)) == 1
+
+
+def test_context_lookup(storage: Storage) -> None:
+    ctx = storage.context_id_for(NetworkContext("192.168.178.1", "Ethernet 2", "NordLynx"), TS)
+    assert storage.context(ctx) == NetworkContext("192.168.178.1", "Ethernet 2", "NordLynx")
+    assert storage.context(None) is None
+    assert storage.context(999) is None
+
+
+def test_old_database_is_migrated_and_keeps_its_measurements(tmp_path: Path) -> None:
+    # Bestehende Installation: Datenbank aus Sprint 1 (Schema 1) mit echten Messungen.
+    path = tmp_path / "alt.db"
+    conn = sqlite3.connect(path)
+    conn.executescript(load_migrations()[0][1] + "\nPRAGMA user_version = 1;")
+    conn.execute(
+        "INSERT INTO measurements (ts, probe, target, ok, latency_ms) "
+        "VALUES ('2026-11-28T10:00:00.000Z', 'ping_internet', '1.1.1.1', 1, 20.0)"
+    )
+    conn.commit()
+    conn.close()
+    with Storage.open(path, read_only=True) as old:
+        assert not old.has_incident_tables()  # nur lesend: keine Migration
+    with Storage.open(path) as migrated:
+        assert migrated.has_incident_tables()
+        assert migrated.recent_measurements()[0]["latency_ms"] == 20.0
+
+
+def test_context_keeps_host_and_local_ip(storage: Storage) -> None:
+    laptop = NetworkContext("192.168.178.1", "WLAN", host="LAPTOP", local_ip="192.168.178.50")
+    pc = NetworkContext("192.168.178.1", "WLAN", host="PC", local_ip="192.168.178.20")
+    a = storage.context_id_for(laptop, TS)
+    b = storage.context_id_for(pc, TS)
+    assert a != b  # gleiches Netz, anderes Gerät = anderer Kontext
+    assert storage.context_id_for(laptop, TS + timedelta(hours=1)) == a
+    assert storage.context(a) == laptop
+
+
+def test_device_migration_keeps_context_ids_and_references(tmp_path: Path) -> None:
+    # Datenbank mit Schema 2 (Sprint 2) mit Kontext, Messung, Ereignis und Störung,
+    # die alle auf network_contexts verweisen. Migration 003 baut die Tabelle neu.
+    path = tmp_path / "schema2.db"
+    conn = sqlite3.connect(path)
+    for number, sql in load_migrations()[:2]:
+        conn.executescript(f"{sql}\nPRAGMA user_version = {number};")
+    conn.execute(
+        "INSERT INTO network_contexts (id, gateway, interface, vpn, first_seen) "
+        "VALUES (7, '192.168.178.1', 'Ethernet', '', '2026-11-28T10:00:00.000Z')"
+    )
+    conn.execute(
+        "INSERT INTO measurements (ts, probe, target, ok, latency_ms, context_id) "
+        "VALUES ('2026-11-28T10:00:00.000Z', 'ping_internet', '1.1.1.1', 1, 20.0, 7)"
+    )
+    conn.commit()
+    conn.close()
+    with Storage.open(path) as migrated:
+        assert migrated.schema_version() == len(load_migrations())
+        assert migrated.recent_measurements()[0]["context_id"] == 7
+        assert migrated.context(7) == NetworkContext("192.168.178.1", "Ethernet")
+        # Fremdschlüssel gelten nach der Migration wieder.
+        with pytest.raises(sqlite3.IntegrityError):
+            migrated.save_measurements([result()], 999)
