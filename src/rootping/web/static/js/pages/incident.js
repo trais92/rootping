@@ -163,8 +163,97 @@ function measurementsView(streams, rules, diagnosedLayers) {
   ];
 }
 
-/** Karte einer Diagnose; ohne Diagnose ein Platzhalter, der sagt, was fehlt. */
-function diagnosisCard(source, diagnosis) {
+/** Empfehlung der Regeln je Ergebnis als Schritte (wie RECOMMENDATIONS in analysis/rules.py). */
+const RULE_STEPS = {
+  heimnetz: [
+    "Move closer to the router or test with a LAN cable.",
+    "Check cables and restart the router.",
+    "The problem is in front of the internet line, so the provider cannot help.",
+  ],
+  provider: [
+    "Check the provider's status page for known outages.",
+    "Reconnect or restart the router.",
+    "If it persists, contact the provider and show these measurements.",
+  ],
+  provider_vpn: [
+    "A VPN is active: switch the VPN server, or turn the VPN off briefly and compare.",
+    "Good without VPN: the VPN is the cause. Still bad: it is the provider.",
+    "If it persists, contact the provider and show these measurements.",
+  ],
+  ziel: ["Your own line is fine, nothing to fix at home.", "Wait, or pick another server or target."],
+  dns: ["Check the affected DNS server (router, Pi-hole).", "Temporarily use another DNS server."],
+  keine_stoerung: ["Nothing to do: it was only a short blip."],
+  unklar: ["Keep watching.", "A traceroute or the agent's diagnosis can bring more clarity."],
+};
+
+/**
+ * Ursache und Schritte einer Regel-Diagnose, erzeugt aus Ergebnis und Messreihen.
+ * So erscheinen auch ältere Diagnosen (mit deutschem Text in der Datenbank)
+ * einheitlich auf Englisch; der gespeicherte Text bleibt unverändert.
+ */
+function ruleExplanation(layer, streams, rules, vpn) {
+  const disturbed = (probe) => streams.filter((s) => s.probe === probe && s.rounds && s.anomalous / s.rounds >= rules.layer_share);
+  const percent = `${num(rules.layer_share * 100, 0)} %`;
+  switch (layer) {
+    case "heimnetz":
+      return ["The connection to your router is disturbed. Internet and DNS run through the router, so the home network is the cause.", RULE_STEPS.heimnetz];
+    case "provider": {
+      const internet = streams.filter((s) => s.probe === "ping_internet");
+      const all = internet.length && disturbed("ping_internet").length === internet.length;
+      const which = all ? "All internet targets are disturbed" : "Some internet targets are disturbed and the others are affected too";
+      const behind = vpn ? `at the provider or the VPN (${vpn})` : "at your internet line or provider";
+      return [`${which}, while the router is fine. The problem is behind the router, ${behind}.`, vpn ? RULE_STEPS.provider_vpn : RULE_STEPS.provider];
+    }
+    case "ziel": {
+      const bad = disturbed("ping_internet").map((s) => s.target);
+      const names = bad.length ? bad.join(" and ") : "one target";
+      return [`Only ${names} ${bad.length > 1 ? "are" : "is"} disturbed; the other internet targets and the router are fine. The problem is at that target or on the way there, not on your line.`, RULE_STEPS.ziel];
+    }
+    case "dns":
+      return ["DNS is slow or failing, while the pings are fine. Websites may load slowly; games that are already connected are not affected.", RULE_STEPS.dns];
+    case "keine_stoerung":
+      return [`Only a short blip: no stream was anomalous in at least ${percent} of its rounds, and no anomalous round followed the triggering one.`, RULE_STEPS.keine_stoerung];
+    default:
+      return [`There are anomalous rounds, but no stream was anomalous in at least ${percent} of its rounds. The measurements are not enough for a clear cause.`, RULE_STEPS.unklar];
+  }
+}
+
+/** Ein Messwert; rot, wenn er seine Schwelle überschreitet (Schwelle im Tooltip). */
+function valueCell(m, metric, text) {
+  const v = m.violations.find((x) => x.metric === metric);
+  if (!v) return h("td.num", null, text);
+  return h("td.num.over", { title: `above the threshold of ${num(v.threshold)} ${metric === "loss_pct" ? "%" : "ms"}` }, text);
+}
+
+/** Schlimmste Runden als kompakte Tabelle, zeitlich sortiert; überschrittene Werte sind rot markiert. */
+function worstRoundsTable(ids, roundsById, goTo) {
+  const rows = ids.map((id) => roundsById.get(id)).filter(Boolean)
+    .sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts))
+    .map((m) => h("tr", null,
+    h("td.nowrap.mono", null, clock(m.ts)),
+    h("td", null, stream(m.probe, m.target)),
+    valueCell(m, "latency_ms", ms(m.latency_ms)),
+    valueCell(m, "max_ms", ms(m.max_ms)),
+    valueCell(m, "loss_pct", pct(m.loss_pct)),
+    valueCell(m, "jitter_ms", ms(m.jitter_ms)),
+    m.error ? h("td.over.mono", null, m.error) : h("td.muted", null, "–"),
+    h("td.num", null, h("a", { href: "#", onclick: goTo(m.id) }, `#${m.id}`))));
+  if (!rows.length) return null;
+  return [
+    h("div.table-wrap.compact", null, h("table", null,
+      h("thead", null, h("tr", null, ["Time", "Stream"].map((t) => h("th", null, t)),
+        ["avg", "max", "loss", "jitter"].map((t) => h("th.num", null, t)), h("th", null, "error"), h("th.num", null, "round"))),
+      h("tbody", null, rows))),
+    h("p.small.muted", { style: { margin: "4px 0 0" } }, "Red = above its threshold (hover for the value). Click a round number to see it in the table below."),
+  ];
+}
+
+/**
+ * Karte einer Diagnose; ohne Diagnose ein Platzhalter, der sagt, was fehlt.
+ * Regeln: Text und Schritte kommen aus ruleExplanation, Belege als Tabelle der
+ * schlimmsten Runden. Andere Quellen (KI): gespeicherter Text wie geliefert.
+ */
+function diagnosisCard(source, diagnosis, view) {
   const title = label(SOURCES, source);
   if (!diagnosis) {
     const text = source === "agent"
@@ -174,13 +263,15 @@ function diagnosisCard(source, diagnosis) {
   }
   const d = diagnosis;
   const goTo = (id) => (ev) => { ev.preventDefault(); update({ highlight: id, all: 1 }); };
-  // Bei den Regeln stehen die Zahlen je Messreihe schon in der Tabelle oben; hier nur die schlimmsten Runden.
-  const notes = source === "rules" ? d.evidence.filter((e) => e.measurement_id) : d.evidence;
-  const evidence = notes.map((e) => h("li", null,
-    localizeTimes(e.note),
-    e.measurement_id ? [" ", h("a", { href: "#", onclick: goTo(e.measurement_id) }, `round #${e.measurement_id}`)] : null));
-  const steps = String(d.recommendation || "").split("\n").map((t) => t.trim()).filter(Boolean);
-  const confidenceNote = source === "rules"
+  const isRules = source === "rules";
+  const [cause, steps] = isRules
+    ? ruleExplanation(d.layer, view.streams, view.rules, view.vpn)
+    : [d.cause, String(d.recommendation || "").split("\n").map((t) => t.trim()).filter(Boolean)];
+  const evidence = isRules
+    ? worstRoundsTable(d.evidence.map((e) => e.measurement_id).filter(Boolean), view.roundsById, goTo)
+    : d.evidence.length ? h("ul.small.evidence", null, d.evidence.map((e) => h("li", null, localizeTimes(e.note),
+      e.measurement_id ? [" ", h("a", { href: "#", onclick: goTo(e.measurement_id) }, `round #${e.measurement_id}`)] : null))) : null;
+  const confidenceNote = isRules
     ? "Share of anomalous rounds in the stream that decided the cause. It shows how clear the signal was, not a probability."
     : "As stated by the source.";
   const meta = [`took ${num(d.duration_ms, 0)} ms`, `created ${time(d.created_ts)}`];
@@ -191,9 +282,9 @@ function diagnosisCard(source, diagnosis) {
     h("div.card-head", null, h("h3", { style: { margin: 0 } }, title), layerBadge(d.layer),
       d.other_layers.length ? h("span.small.muted", null, `also: ${d.other_layers.map((l) => label(LAYERS, l)).join(", ")}`) : null),
     h("p.headline", null, HEADLINES[d.layer] ?? label(LAYERS, d.layer)),
-    h("p.cause-text", null, d.cause),
+    h("p.cause-text", null, cause),
     h("h3", null, "What to do"),
-    steps.length > 1 ? h("ol.steps", null, steps.map((t) => h("li", null, t))) : h("p", null, steps[0] || "–"),
+    h("ol.steps", null, (steps.length ? steps : ["–"]).map((t) => h("li", null, t))),
     h("h3", null, "Confidence"),
     d.confidence === null
       ? h("p.small.muted", null, "Not given: there is no single decisive stream.")
@@ -201,7 +292,7 @@ function diagnosisCard(source, diagnosis) {
         h("span.meter", null, h("div", { style: { width: `${Math.round(d.confidence * 100)}%` } })),
         h("strong", null, ` ${num(d.confidence * 100, 0)} %`),
         h("p.small.muted", { style: { margin: "4px 0 0" } }, confidenceNote)),
-    evidence.length ? [h("h3", null, source === "rules" ? "Worst rounds" : "Evidence"), h("ul.small.evidence", null, evidence)] : null,
+    evidence ? [h("h3", null, isRules ? "Worst rounds" : "Evidence"), evidence] : null,
     h("p.small.muted", { style: { margin: "12px 0 0" } }, meta.join(" · ")));
 }
 
@@ -250,16 +341,18 @@ export async function render(ctx) {
   const from = Date.parse(inc.start_ts) - (rules.window_before_seconds ?? 30) * 1000;
   const to = Date.parse(inc.trigger?.detected_ts ?? inc.start_ts) + (rules.window_after_seconds ?? 60) * 1000;
   const ruleRounds = all.items.filter((m) => Date.parse(m.ts) >= from && Date.parse(m.ts) <= to);
+  const streams = summarize(ruleRounds, detail.context?.id ?? null);
+  const view = { streams, rules, vpn: detail.context?.vpn || "", roundsById: new Map(all.items.map((m) => [m.id, m])) };
   root.append(card("What the measurements show",
     `the rounds the rules looked at: ${clock(new Date(from).toISOString())} to ${clock(new Date(to).toISOString())} (${num(rules.window_before_seconds ?? 30, 0)} s before the start to ${num(rules.window_after_seconds ?? 60, 0)} s after detection)`,
-    measurementsView(summarize(ruleRounds, detail.context?.id ?? null), rules, latest("rules") ? [LEVEL_OF[latest("rules").layer]].filter(Boolean) : named)));
+    measurementsView(streams, rules, latest("rules") ? [LEVEL_OF[latest("rules").layer]].filter(Boolean) : named)));
 
   root.append(h("h2", { style: { margin: "6px 0 10px" } }, "Diagnoses"));
   const sources = ["rules", "agent"];
   for (const d of inc.diagnoses) if (!sources.includes(d.source)) sources.push(d.source);
   root.append(h("div.diagnoses", null, sources.map((source) => {
     const found = inc.diagnoses.filter((d) => d.source === source);
-    return diagnosisCard(source, found[found.length - 1]);
+    return diagnosisCard(source, found[found.length - 1], view);
   })));
 
   root.append(card("Timeline", `one tick per round, red = anomalous${all.total > MAX_ROWS ? ` · newest ${MAX_ROWS} of ${all.total} rounds` : ""} · click shows the round`,
