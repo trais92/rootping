@@ -1,6 +1,6 @@
 # Diagnose: Schwellwerte, Entscheidungsbaum und Testszenarien
 
-> Sprint 0 · Stand 27.11.2026 (Jitter und DNS-Ziele nach [tech-stack.md](tech-stack.md) ergänzt), Umsetzungshinweise 29.11.2026 · gehört zu [projektplan.md](projektplan.md), [datenmodell.md](datenmodell.md), [probes.md](probes.md)
+> Sprint 0 · Stand 27.11.2026 (Jitter und DNS-Ziele nach [tech-stack.md](tech-stack.md) ergänzt), Umsetzungshinweise 29.11.2026, Szenarien 11–14 am 02.12.2026 · gehört zu [projektplan.md](projektplan.md), [datenmodell.md](datenmodell.md), [probes.md](probes.md)
 >
 > **Umgesetzt in Sprint 2.** Wie Stufe 1, Stufe 2 und die Regel-Baseline im Code arbeiten, steht in [erkennung.md](erkennung.md). Wo die Umsetzung diesen Entwurf genauer fasst oder abweicht, steht im Abschnitt [Umsetzung in Sprint 2](#umsetzung-in-sprint-2).
 
@@ -84,7 +84,7 @@ flowchart TD
 
 **Bekannte Schwäche (gewollt):** Bei **zwei gleichzeitigen** Ursachen (z. B. leichter Provider-Verlust und langsamer DNS) meldet der Baum nur die unterste. Genau hier soll die Auswertung zeigen, ob der Agent mehr findet.
 
-**Fairness:** Die Regel-Baseline nutzt kein Traceroute, der Agent darf es nutzen. Das ist Absicht: Verglichen wird „feste Regeln“ gegen „KI mit Werkzeugen“. In der Auswertung wird zusätzlich festgehalten, wie oft der Agent Traceroute aufgerufen hat.
+**Fairness:** In der Auswertung sieht der Agent dieselben gespeicherten Messungen wie die Regel-Baseline und bekommt nur lesende Werkzeuge, kein Traceroute und kein Live-Nachmessen ([ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md)). Verglichen wird also nur, wer aus denselben Daten die bessere Diagnose ableitet. Live-Werkzeuge gibt es im echten Betrieb.
 
 ## Umsetzung in Sprint 2
 
@@ -120,11 +120,11 @@ Beim Programmieren mussten einige Punkte genauer gefasst werden. Die Gründe ste
 
 ```
 [ client ] ── lan ── [ router ] ── wan ── [ ziel-a ]   Ping-Ziel
- RootPing                                 [ ziel-b ]   Ping-Ziel
-                                          [ dns ]      dnsmasq
+ RootPing              DNS-Weiterleitung   [ ziel-b ]   Ping-Ziel
+                       (dnsmasq)           [ dns ]      dnsmasq
 ```
 
-netem wird auf dem jeweiligen Interface gesetzt: `lan` für Heimnetz-Fehler, `wan` für Provider-Fehler, direkt an `ziel-b` oder `dns` für Ziel- und DNS-Fehler.
+netem wird auf dem jeweiligen Interface gesetzt: `lan` für Heimnetz-Fehler, `wan` für Provider-Fehler, direkt an `ziel-b` oder `dns` für Ziel- und DNS-Fehler. Wie ein echter Heimrouter leitet der Labor-Router DNS-Anfragen weiter; so gibt es wie zu Hause einen Router-DNS (Ziel `gateway`) und einen „öffentlichen“ DNS.
 
 | # | Szenario | netem / Aktion | Erwartete Schicht |
 |---|---|---|---|
@@ -138,19 +138,28 @@ netem wird auf dem jeweiligen Interface gesetzt: `lan` für Heimnetz-Fehler, `wa
 | 8 | `dns_langsam` | `dns`: delay 300 ms | `dns` |
 | 9 | `kombiniert` | `wan`: loss 2 % **und** `dns`: delay 200 ms | `provider` + `dns` |
 | 10 | `aussetzer` | `wan`: alle 30 s für 3 s loss 100 % | `provider` |
+| 11 | `router_ping_langsam` | Router beantwortet Pings **an sich selbst** verzögert (delay 30 ms 20 ms, nur ICMP an die Router-Adresse); Weiterleitung ungestört | `keine_stoerung` |
+| 12 | `dns_router_aus` | DNS-Weiterleitung im Router gestoppt, öffentlicher DNS normal | `dns` |
+| 13 | `bufferbloat` | `wan`: Bandbreite begrenzt (rate 5 mbit) und gleichzeitig ein Upload, der sie auslastet | `provider` |
+| 14 | `grenzwert` | `wan`: delay 55 ms 10 ms (Werte pendeln um die 60-ms-Schwelle) | `provider` |
 
-Jedes Szenario läuft **3-mal** (je ca. 3 Minuten), damit Zufall das Ergebnis nicht verzerrt. Szenario 1 läuft länger (ca. 15 Minuten), um Fehlalarme sichtbar zu machen.
+Jedes Szenario läuft **3-mal** (je ca. 3 Minuten), damit Zufall das Ergebnis nicht verzerrt. Szenario 1 läuft länger (ca. 15 Minuten), um Fehlalarme sichtbar zu machen. Wie bewertet wird, steht in [auswertung.md](auswertung.md).
+
+### Warum die Szenarien 11 bis 14 (ergänzt 02.12.2026)
+
+Die Szenarien 1 bis 10 sind fast alle saubere Einzelfehler, für die der Entscheidungsbaum gebaut wurde. In der Simulation trifft er sie alle. Eine Auswertung nur damit würde vor allem zeigen, dass der Baum seine eigenen Fälle kennt. Die neuen Szenarien sind **häufige Alltagsfälle**, ausgewählt nach Häufigkeit und nicht danach, wer sie besser löst. Die Erwartung, wie die Regel-Baseline abschneidet, steht vorher fest:
+
+| # | Warum realistisch | Erwartung Regeln |
+|---|---|---|
+| 11 | Viele Router beantworten Pings an sich selbst mit niedriger Priorität über den eigenen Prozessor, während die Weiterleitung in Hardware ungestört läuft. Ein schlechter Router-Ping bei sauberem Internet ist deshalb oft kein Heimnetz-Problem. | **falsch** (`heimnetz`, weil der Router-Ping auffällig ist) |
+| 12 | Hängt die DNS-Weiterleitung des Routers, funktioniert „das Internet nicht“, obwohl Pings laufen. Ein häufiger Alltagsfehler. | **richtig** (der Baum unterscheidet Router-DNS und öffentlichen DNS) |
+| 13 | Ein ausgelasteter Upload (Cloud-Backup, Stream) lässt die Latenz aller Verbindungen steigen. Häufigste Ursache für Lag beim Spielen zu Hause. | **richtig** (alle Internet-Ziele auffällig, Router sauber) |
+| 14 | Weit entfernte Server oder eine schwache Leitung liegen dauerhaft knapp um die Schwelle. Typisch für „manchmal laggt es“. | **unsicher** für beide; prüft vor allem, ob die Erkennung flattert |
+
+Die erwartete Schicht von Szenario 11 ist `keine_stoerung`, weil die Weiterleitung, also das, was Nutzer spüren, ungestört ist. Eine Regel „Router auffällig, aber Internet sauber → keine Störung“ ließe sich leicht ergänzen. Sie kommt aber nicht nachträglich in die eingefrorene Baseline; wird sie ergänzt, erscheint sie als „Regeln v2“ ([auswertung.md](auswertung.md#was-eingefroren-wird)).
+
+In `tests/labsim.py` gibt es bisher nur die Szenarien 1 bis 10. Die neuen kommen mit dem Labor in Sprint 4 dazu.
 
 ## Kennzahlen der Auswertung
 
-| Kennzahl | Bedeutung |
-|---|---|
-| **Trefferquote** | Anteil der Diagnosen mit richtiger (Haupt-)Schicht, getrennt für Regeln und Agent |
-| **Konfusionsmatrix** | Welche Schicht wurde mit welcher verwechselt? |
-| **Alle Ursachen gefunden** | Nur Szenario 9: Hat die Diagnose beide Ursachen genannt? |
-| **Fehlalarme** | Störungen in Szenario 1 |
-| **Zeit bis zur Erkennung** | Vom Start der Störung bis zum Öffnen des Vorfalls |
-| **Kosten und Dauer** | Pro Agent-Diagnose (Tokens, US-Dollar, Sekunden) |
-| **Traceroute-Aufrufe** | Wie oft der Agent tiefer gegraben hat, und ob es geholfen hat |
-
-Das Ergebnis kommt als Tabelle und Konfusionsmatrix ins README.
+Bewertung, Kennzahlen, Wiederholungen und was vorab eingefroren wird, stehen in [auswertung.md](auswertung.md). Das Ergebnis kommt als Tabelle und Konfusionsmatrix ins README.

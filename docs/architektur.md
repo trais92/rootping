@@ -70,6 +70,43 @@ flowchart LR
 7. **Kein Code ohne Doku.** ruff prüft in der CI, dass jedes Modul und jede öffentliche Funktion einen Docstring hat.
 8. **Tests ohne Internet.** Netzwerkaufrufe werden in Tests ersetzt. Echte Pings gehen nur an `127.0.0.1`, echte DNS-Abfragen nur an einen Test-Server auf `127.0.0.1`.
 
+## Geplant: Oberfläche, Agent und MCP
+
+> Skizze, noch nicht gebaut: Oberfläche und Lese-Werkzeuge in Sprint 3, Agent und Live-Werkzeuge in Sprint 5, MCP-Server in Sprint 6. Entscheidung zu den Werkzeugen: [ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md).
+
+```mermaid
+flowchart LR
+  agent["agent/<br>Schleife · Limits"] --> tools
+  mcp["mcp_server.py<br>stdio"] --> tools
+  web["web/<br>lokale Oberfläche"] --> tools
+  tools["tools/<br>lesend · live"] --> storage[("storage/<br>nur lesen")]
+  tools -. nur live .-> probes["probes/"]
+  tools --> analysis["analysis/<br>Erkennung · Regeln"]
+```
+
+**Grundsatz:** Agent, MCP-Server und Weboberfläche sind nur *Oberflächen*. Sie rufen ausschließlich das Paket `tools/` auf, nie `storage` direkt. Neue Fähigkeiten entstehen als Werkzeug in `tools/` und stehen dann allen drei zur Verfügung.
+
+### Weboberfläche (Sprint 3)
+
+| Punkt | Plan |
+|---|---|
+| Start | `rootping web`, lauscht nur auf `127.0.0.1`, öffnet den Browser |
+| Rechte | nur lesend: Datenbank im Nur-Lesen-Modus, keine Live-Werkzeuge, nichts änderbar |
+| Aufbau | kleiner Python-Webserver, der die Werkzeuge aus `tools/` als JSON ausliefert, dazu statische Seiten mit Diagrammen. Die genaue Bibliothek wird zu Beginn von Sprint 3 per ADR entschieden. |
+| Läuft neben dem Messdienst | ja, dank WAL liest sie, während der Messdienst schreibt |
+
+**Seiten** (feste Seitenleiste, oben Zeitraum und Gerät als Filter, die für alle Seiten gelten):
+
+| Seite | Inhalt |
+|---|---|
+| Übersicht | aktueller Zustand je Messreihe (wie `rootping status`), offene Störung, letzte Ereignisse |
+| Verlauf | Zeitreihen je Probe und Ziel (Mittelwert, Höchstwert, Verlust, Jitter) mit eingezeichneten Schwellen; Störungen als farbige Bänder, Messlücken und Netzwechsel als Markierungen |
+| Störungen | Liste mit Filter; Detailseite mit den Messungen im Diagnose-Fenster und den Diagnosen von Regeln und Agent **nebeneinander** (Agent ab Sprint 5), Belege verlinkt auf die Messwerte |
+| Auswertung | Trefferquote je Entscheider und Szenario, Konfusionsmatrix, Kosten (ab Sprint 6, vorher ein Hinweis „noch keine Auswertung“) |
+| Netz und Geräte | Netzwerk-Kontexte (Gerät, eigene IP, Router, VPN) und Ereignisse |
+
+Jede Zahl auf der Oberfläche führt mit einem Klick zu den Messwerten dahinter. So bleibt auch eine dichte, technische Ansicht nachvollziehbar.
+
 ## Sicherheit
 
 | Thema | Umsetzung |

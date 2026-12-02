@@ -131,9 +131,9 @@ async def test_round_without_any_reply_is_not_ok() -> None:
 
 def test_gateway_probe_resolves_auto() -> None:
     probe = PingGatewayProbe(
-        PingGatewaySettings(), route=lambda: NetworkContext("192.168.178.1", "eth0")
+        PingGatewaySettings(), route=lambda: NetworkContext("192.168.1.1", "eth0")
     )
-    assert probe.targets() == ["192.168.178.1"]
+    assert probe.targets() == ["192.168.1.1"]
 
 
 def test_gateway_probe_keeps_fixed_addresses() -> None:
@@ -167,7 +167,7 @@ def test_urls_and_invalid_names_are_rejected(target: str) -> None:
 
 def test_gateway_never_takes_hostnames() -> None:
     with pytest.raises(ValidationError):
-        PingGatewaySettings(targets=["fritz.box"])
+        PingGatewaySettings(targets=["router.lan"])
 
 
 async def test_hostname_is_resolved_and_stored_by_name() -> None:

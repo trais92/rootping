@@ -125,7 +125,7 @@ def fake_query(answers: dict[str, float | str]):
 
 def make_probe(**kwargs) -> DnsProbe:
     defaults = {
-        "route": lambda: NetworkContext("192.168.178.1", "eth0"),
+        "route": lambda: NetworkContext("192.168.1.1", "eth0"),
         "system_nameserver": lambda: "127.0.0.53",
     }
     defaults.update(kwargs)
@@ -149,12 +149,12 @@ def test_hostname_is_not_a_valid_dns_target() -> None:
 
 
 def test_placeholders_become_addresses() -> None:
-    assert make_probe().targets() == ["192.168.178.1", "127.0.0.53", "1.1.1.1"]
+    assert make_probe().targets() == ["192.168.1.1", "127.0.0.53", "1.1.1.1"]
 
 
 def test_same_address_is_measured_once() -> None:
-    probe = make_probe(system_nameserver=lambda: "192.168.178.1")
-    assert probe.targets() == ["192.168.178.1", "1.1.1.1"]
+    probe = make_probe(system_nameserver=lambda: "192.168.1.1")
+    assert probe.targets() == ["192.168.1.1", "1.1.1.1"]
 
 
 async def test_unresolvable_placeholders_are_reported() -> None:
@@ -166,9 +166,9 @@ async def test_unresolvable_placeholders_are_reported() -> None:
 
 
 async def test_measure_success_and_error() -> None:
-    probe = make_probe(query=fake_query({"1.1.1.1": 12.5, "192.168.178.1": "timeout"}))
+    probe = make_probe(query=fake_query({"1.1.1.1": 12.5, "192.168.1.1": "timeout"}))
     ok = await probe.measure("1.1.1.1")
-    bad = await probe.measure("192.168.178.1")
+    bad = await probe.measure("192.168.1.1")
     assert (ok.ok, ok.latency_ms, ok.loss_pct, ok.error) == (True, 12.5, None, None)
     assert (bad.ok, bad.latency_ms, bad.error) == (False, None, "timeout")
 
@@ -177,25 +177,21 @@ async def test_blocked_answer_keeps_latency() -> None:
     async def blocked(server: str, name: str, timeout: float) -> float:
         raise DnsQueryError("blocked", 4.0)
 
-    result = await make_probe(query=blocked).measure("192.168.178.28")
+    result = await make_probe(query=blocked).measure("192.168.1.28")
     assert (result.ok, result.latency_ms, result.error) == (False, 4.0, "blocked")
 
 
 def test_system_uses_dns_of_active_adapter() -> None:
-    ctx = NetworkContext("192.168.178.1", "Ethernet 2", dns_servers=("192.168.178.28",))
-    assert make_probe(route=lambda: ctx).targets() == ["192.168.178.1", "192.168.178.28", "1.1.1.1"]
+    ctx = NetworkContext("192.168.1.1", "Ethernet 2", dns_servers=("192.168.1.28",))
+    assert make_probe(route=lambda: ctx).targets() == ["192.168.1.1", "192.168.1.28", "1.1.1.1"]
 
 
 def test_with_vpn_only_the_vpn_dns_is_measured() -> None:
-    ctx = NetworkContext(
-        "192.168.178.1", "Ethernet 2", vpn="NordLynx", dns_servers=("103.86.96.100",)
-    )
-    assert make_probe(route=lambda: ctx).targets() == ["103.86.96.100"]
+    ctx = NetworkContext("192.168.1.1", "Ethernet 2", vpn="wg0", dns_servers=("10.5.0.2",))
+    assert make_probe(route=lambda: ctx).targets() == ["10.5.0.2"]
 
 
 def test_vpn_filter_can_be_switched_off() -> None:
-    ctx = NetworkContext(
-        "192.168.178.1", "Ethernet 2", vpn="NordLynx", dns_servers=("103.86.96.100",)
-    )
+    ctx = NetworkContext("192.168.1.1", "Ethernet 2", vpn="wg0", dns_servers=("10.5.0.2",))
     probe = make_probe(route=lambda: ctx, settings=DnsSettings(only_system_with_vpn=False))
-    assert probe.targets() == ["192.168.178.1", "103.86.96.100", "1.1.1.1"]
+    assert probe.targets() == ["192.168.1.1", "10.5.0.2", "1.1.1.1"]

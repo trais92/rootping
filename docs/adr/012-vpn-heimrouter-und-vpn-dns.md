@@ -4,7 +4,7 @@
 - **Datum:** 2026-11-27
 
 ## Kontext
-Ein Windows-Test mit aktivem NordVPN zeigte: Die Router-Erkennung über `GetBestRoute` lieferte das VPN-Gateway (`10.5.0.1`) statt der FritzBox, der Adapter hieß `iftype53_32769`, und alle DNS-Ziele meldeten `timeout`, weil NordVPN DNS an fremde Server blockiert. Ohne Änderung hätten VPN-Nutzer dauerhafte Fehlalarme und keine Aussage über ihr Heimnetz.
+Ein Windows-Test mit aktivem VPN zeigte: Die Router-Erkennung über `GetBestRoute` lieferte das VPN-Gateway (`10.5.0.1`) statt des Heimrouters, der Adapter hieß `iftype53_32769`, und alle DNS-Ziele meldeten `timeout`, weil der VPN-Dienst DNS an fremde Server blockiert. Ohne Änderung hätten VPN-Nutzer dauerhafte Fehlalarme und keine Aussage über ihr Heimnetz.
 
 ## Entscheidung
 1. **Heimrouter statt VPN-Gateway:** Das Betriebssystem-Modul liefert alle verbundenen Karten (Name, Gateway, Metrik, Tunnel ja/nein, DNS-Server) und die aktive Karte. Eine reine Funktion `choose_network` wählt daraus den Router der bevorzugten Karte **ohne** Tunnel und merkt sich das VPN getrennt (`NetworkContext.vpn`). Regeln: [netzwerk.md](../netzwerk.md).

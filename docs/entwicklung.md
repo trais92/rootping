@@ -67,7 +67,7 @@ Tipp: `uv run pyright --pythonplatform Windows` prüft unter Linux auch den Wind
 - Actions sind auf volle Commit-SHAs gepinnt, Rechte auf `contents: read` begrenzt.
 - Dependabot schlägt wöchentlich Updates vor, mit 7 Tagen Cooldown.
 
-**Grenze:** Die Windows-Runner laufen als Administrator. Dass der Ping ohne Admin geht, zeigt erst `rootping check` auf einem normalen Konto ([ping.md](ping.md#test-ohne-adminrechte-offener-punkt-aus-sprint-0)).
+**Grenze:** Die Windows-Runner laufen als Administrator. Dass der Ping ohne Admin geht, zeigt erst `rootping check` auf einem normalen Konto ([ping.md](ping.md#test-ohne-adminrechte)).
 
 ## Abhängigkeiten ändern
 

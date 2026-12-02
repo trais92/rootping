@@ -23,7 +23,7 @@ flowchart LR
 | Diagnose | `rules.py` | Welche **Schicht** ist schuld? | reine Funktion |
 | Motor | `engine.py` | Liest aus der Datenbank, verbindet die drei, schreibt Ergebnisse | einziges Modul mit Datenbank |
 
-Die drei fachlichen Schritte kennen keine Datenbank und kein Netzwerk. Deshalb sind sie mit wenigen Zeilen Testcode prüfbar, und der Agent in Sprint 4 kann dieselben Bausteine benutzen.
+Die drei fachlichen Schritte kennen keine Datenbank und kein Netzwerk. Deshalb sind sie mit wenigen Zeilen Testcode prüfbar, und der Agent in Sprint 5 kann dieselben Bausteine benutzen.
 
 ## Stufe 1: Auffälligkeit
 
@@ -161,8 +161,8 @@ flowchart TD
 
 | Ergebnis | Bedingung | Beispiel-Ursache |
 |---|---|---|
-| `heimnetz` | Router-Ping gestört | „Die Verbindung zum Router ist gestört (Router-Ping 192.168.178.1: 6 von 12 Runden auffällig (Verlust bis 10 %)). Weil Internet und DNS über den Router laufen, gilt das Heimnetz als Ursache.“ |
-| `provider` | Internet gestört, Router nicht | „Alle Internet-Ziele sind gestört (…), der Router ist nicht gestört. Das Problem liegt hinter dem Router, beim Anschluss oder Provider.“ Mit VPN: „… beim Provider oder beim VPN (NordLynx).“ |
+| `heimnetz` | Router-Ping gestört | „Die Verbindung zum Router ist gestört (Router-Ping 192.168.1.1: 6 von 12 Runden auffällig (Verlust bis 10 %)). Weil Internet und DNS über den Router laufen, gilt das Heimnetz als Ursache.“ |
+| `provider` | Internet gestört, Router nicht | „Alle Internet-Ziele sind gestört (…), der Router ist nicht gestört. Das Problem liegt hinter dem Router, beim Anschluss oder Provider.“ Mit VPN: „… beim Provider oder beim VPN (wg0).“ |
 | `ziel` | nur einzelne Internet-Ziele gestört **und** die übrigen sauber | „Nur 9.9.9.9 ist gestört (…), die übrigen Internet-Ziele sind sauber …“ |
 | `dns` | Pings nicht gestört, DNS gestört | Router-DNS allein / alle DNS-Server / ein DNS-Server |
 | `keine_stoerung` | nichts gestört, und nach der auslösenden Runde kam keine auffällige mehr | kurzer Ausreißer |
@@ -217,13 +217,13 @@ Letzte Messung: 29.11. 14:03:20 (vor 4 s)
 
 Aktueller Stand (letzte Runde je Messreihe):
   dns_lookup     10.5.0.2        OK         ø 18.0 ms
-  ping_gateway   192.168.178.1   OK         ø 0.0 ms  max 1.0 ms  Verlust 0.0 %  Jitter 0.1 ms
+  ping_gateway   192.168.1.1   OK         ø 0.0 ms  max 1.0 ms  Verlust 0.0 %  Jitter 0.1 ms
   ping_internet  1.1.1.1         AUFFÄLLIG  Verlust 10 % > 0 %
   ping_internet  9.9.9.9         OK         ø 24.3 ms  max 31.0 ms  Verlust 0.0 %  Jitter 2.1 ms
 
 Letzte Stunde (auffällige Runden):
   dns_lookup     10.5.0.2             0 von    120    0.0%
-  ping_gateway   192.168.178.1        1 von    360    0.3%  (max 1×)
+  ping_gateway   192.168.1.1        1 von    360    0.3%  (max 1×)
   ping_internet  1.1.1.1              9 von    360    2.5%  (Verlust 8×, max 2×)
   ping_internet  9.9.9.9              4 von    360    1.1%  (Verlust 4×)
 
@@ -252,7 +252,7 @@ Typischer Ablauf zum Einstellen der Schwellen:
 
 ## Ergebnis im simulierten Labor
 
-Bis das echte Labor (Docker + netem) in Sprint 3 steht, simuliert `tests/labsim.py` die Labor-Topologie auf Ebene einzelner Echos: netem-artige Verzögerung, Schwankung und Verlust pro Abschnitt (`lan`, `wan`, Ziel, DNS-Dienst), Zusammenfassung mit derselben `summarize()` wie im echten Dienst, Speicherreihenfolge wie im echten Dienst. Jeder Lauf: 2 min normal, 3 min Störung, 2 min normal.
+Bis das echte Labor (Docker + netem) in Sprint 4 steht, simuliert `tests/labsim.py` die Labor-Topologie auf Ebene einzelner Echos: netem-artige Verzögerung, Schwankung und Verlust pro Abschnitt (`lan`, `wan`, Ziel, DNS-Dienst), Zusammenfassung mit derselben `summarize()` wie im echten Dienst, Speicherreihenfolge wie im echten Dienst. Jeder Lauf: 2 min normal, 3 min Störung, 2 min normal.
 
 Ergebnis mit Standardeinstellungen, **20 Zufalls-Startwerte pro Szenario**:
 
@@ -275,7 +275,7 @@ Ergebnis mit Standardeinstellungen, **20 Zufalls-Startwerte pro Szenario**:
 
 - Bei **sauberen Einzelfehlern** sind die Regeln in der Simulation fehlerfrei. Das war zu erwarten ([projektplan.md](projektplan.md), „Ehrliche Erwartung“).
 - **Szenario 9** zeigt die gewollte Schwäche: Die zweite Ursache fehlt immer, und bei leichtem Provider-Verlust gewinnt oft der deutlichere DNS-Fehler oder ein Ziel wirkt zufällig allein betroffen. Genau hier soll der Agent zeigen, ob er mehr kann.
-- **Grenze der Simulation:** Das simulierte Normal hat keinen Verlust und kaum Schwankung. Ein echtes WLAN hat beides. Die Fehlalarm-Quote gilt also nur für die Simulation. Wie die Schwellen im echten Netz wirken, zeigt `rootping analyze` mit echten Daten; das echte Labor folgt in Sprint 3.
+- **Grenze der Simulation:** Das simulierte Normal hat keinen Verlust und kaum Schwankung. Ein echtes WLAN hat beides. Die Fehlalarm-Quote gilt also nur für die Simulation. Wie die Schwellen im echten Netz wirken, zeigt `rootping analyze` mit echten Daten; das echte Labor folgt in Sprint 4.
 
 Die Tests (`tests/test_lab_scenarios.py`) prüfen jedes Szenario mit 3 Startwerten.
 

@@ -1,6 +1,6 @@
 """Die 10 Laborszenarien aus ``docs/diagnose.md`` als Simulation: Erkennung + Regel-Diagnose.
 
-Vorgeschmack auf die Auswertung in Sprint 3 und 5: Jedes Szenario läuft mit
+Vorgeschmack auf Labor und Auswertung (Sprint 4 und 6): Jedes Szenario läuft mit
 drei Zufalls-Startwerten durch die echte Kette (Speicherung → Analyse-Motor →
 Detektor → Regeln). Erwartet wird die Hauptursache aus der Tabelle in
 ``docs/diagnose.md``. Ausnahme: Szenario 9 („kombiniert“) hat zwei Ursachen,

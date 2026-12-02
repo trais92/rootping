@@ -84,11 +84,11 @@ Ein Ping mit teilweisem Verlust ist `ok = 1` ohne `error`; der Verlust steht in 
 | Spalte | Typ | Beispiel | Bedeutung |
 |---|---|---|---|
 | `id` | INTEGER PK | 3 | |
-| `gateway` | TEXT | `192.168.178.1` | Adresse des Heimrouters, auch bei aktivem VPN |
+| `gateway` | TEXT | `192.168.1.1` | Adresse des Heimrouters, auch bei aktivem VPN |
 | `interface` | TEXT | `Ethernet 2` | Netzwerkkarte zum Heimrouter (lesbarer Name) |
-| `vpn` | TEXT, Standard `''` | `NordLynx` | VPN-Karte, über die der Internetverkehr läuft; leer ohne VPN ([netzwerk.md](netzwerk.md)) |
+| `vpn` | TEXT, Standard `''` | `wg0` | VPN-Karte, über die der Internetverkehr läuft; leer ohne VPN ([netzwerk.md](netzwerk.md)) |
 | `host` | TEXT, Standard `''` | `LAPTOP-01` | Name des Rechners, auf dem RootPing misst; leer = unbekannt (Daten vor Migration 003) |
-| `local_ip` | TEXT, Standard `''` | `192.168.178.45` | Eigene IPv4-Adresse auf dem Weg zum Heimrouter; leer = unbekannt |
+| `local_ip` | TEXT, Standard `''` | `192.168.1.45` | Eigene IPv4-Adresse auf dem Weg zum Heimrouter; leer = unbekannt |
 | `first_seen` | TEXT | `2026-11-26T08:00:00Z` | Wann dieser Kontext zum ersten Mal auftrat |
 
 **Festlegung aus Sprint 1, erweitert am 01.12.2026:** `(gateway, interface, vpn, host, local_ip)` ist eindeutig (ADR-012). Ursprünglich waren es nur die ersten drei Spalten. RootPing kann auf mehreren Rechnern laufen (z. B. PC und Laptop), und bei jeder Messung soll klar sein, auf welchem Gerät und in welcher Umgebung sie entstand. Deshalb gehören Rechnername und eigene IP dazu: Gleiches Netz auf einem anderen Gerät ist ein anderer Kontext, und eine neue eigene IP (z. B. neue Zuteilung durch den Router) ist ein Netzwechsel mit Ereignis. Migration 003 baut die Tabelle dafür neu auf (SQLite kann `UNIQUE` nicht ändern); die IDs und damit alle Verweise bleiben gleich. Kehrt man in ein bekanntes Netz zurück (z. B. abends wieder ins Heim-WLAN), wird die bestehende Zeile wiederverwendet. So landen alle Messungen aus dem Heimnetz unter einem Kontext.
@@ -168,7 +168,7 @@ Pro Netzwerk-Kontext ist höchstens eine Störung gleichzeitig offen ([erkennung
 | `target` | TEXT | `1.1.1.1` | Ziel |
 | `requested_by` | TEXT | `agent` | `cli`, `mcp` oder `agent` |
 | `incident_id` | INTEGER FK, leer erlaubt | 7 | Bei welcher Störung (falls vorhanden) |
-| `hops` | TEXT (JSON) | `[{"nr": 1, "ip": "192.168.178.1", "ms": [1.2]}, {"nr": 2, "ip": null, "ms": []}]` | Hops; `ip: null` = keine Antwort (`*`) |
+| `hops` | TEXT (JSON) | `[{"nr": 1, "ip": "192.168.1.1", "ms": [1.2]}, {"nr": 2, "ip": null, "ms": []}]` | Hops; `ip: null` = keine Antwort (`*`) |
 | `reached` | INTEGER (0/1) | 1 | Ziel erreicht? |
 | `duration_ms` | INTEGER | 14500 | Dauer |
 

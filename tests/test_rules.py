@@ -80,9 +80,9 @@ def test_provider_with_vpn_names_the_vpn() -> None:
     rows = healthy(internet=False)
     rows += series(lambda t: ping("1.1.1.1", t=t, loss=50))
     rows += series(lambda t: ping("9.9.9.9", t=t, loss=50))
-    result = diagnose(rows, THRESHOLDS, RULES, detected_ts=DETECTED, gateway=ROUTER, vpn="NordLynx")
+    result = diagnose(rows, THRESHOLDS, RULES, detected_ts=DETECTED, gateway=ROUTER, vpn="wg0")
     assert result.layer is Layer.PROVIDER
-    assert "VPN (NordLynx)" in result.cause
+    assert "VPN (wg0)" in result.cause
     assert result.recommendation == VPN_RECOMMENDATION
 
 

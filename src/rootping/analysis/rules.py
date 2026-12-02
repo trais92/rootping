@@ -2,7 +2,7 @@
 
 Die Regeln sind bewusst einfach und deterministisch: gleiche Messwerte, gleiches
 Ergebnis (``docs/diagnose.md``, „Regel-Baseline“; ADR-003). Sie sind die
-Vergleichsgröße für den Claude-Agenten ab Sprint 4.
+Vergleichsgröße für den Claude-Agenten ab Sprint 5.
 
 Ablauf (Details und Begründung: ``docs/erkennung.md``):
 

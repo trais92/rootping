@@ -16,32 +16,32 @@ HEADER = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\
 def test_default_gateway_is_found() -> None:
     text = (
         HEADER
-        + "eth0\t00000000\t01B2A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n"
-        + "eth0\t00B2A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0\n"
+        + "eth0\t00000000\t0101A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n"
+        + "eth0\t0001A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0\n"
     )
-    assert linux.parse_default_gateways(text) == {"eth0": ("192.168.178.1", 100)}
+    assert linux.parse_default_gateways(text) == {"eth0": ("192.168.1.1", 100)}
 
 
 def test_each_interface_keeps_its_lowest_metric() -> None:
     text = (
         HEADER
         + "wlan0\t00000000\t0100A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0\n"
-        + "eth0\t00000000\t01B2A8C0\t0003\t0\t0\t200\t00000000\t0\t0\t0\n"
-        + "eth0\t00000000\t02B2A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n"
+        + "eth0\t00000000\t0101A8C0\t0003\t0\t0\t200\t00000000\t0\t0\t0\n"
+        + "eth0\t00000000\t0201A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n"
     )
     assert linux.parse_default_gateways(text) == {
         "wlan0": ("192.168.0.1", 600),
-        "eth0": ("192.168.178.2", 100),
+        "eth0": ("192.168.1.2", 100),
     }
 
 
 def test_routes_that_are_not_default_routes_are_ignored() -> None:
-    text = HEADER + "eth0\t00B2A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0\n"
+    text = HEADER + "eth0\t0001A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0\n"
     assert linux.parse_default_gateways(text) == {}
 
 
 def test_inactive_default_route_is_ignored() -> None:
-    text = HEADER + "eth0\t00000000\t01B2A8C0\t0002\t0\t0\t100\t00000000\t0\t0\t0\n"
+    text = HEADER + "eth0\t00000000\t0101A8C0\t0002\t0\t0\t100\t00000000\t0\t0\t0\n"
     assert linux.parse_default_gateways(text) == {}
 
 
