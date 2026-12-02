@@ -14,7 +14,7 @@ Messungen, Störungen und Regel-Diagnosen gibt es seit Sprint 2, nur in der Kons
 
 | Nr. | Punkt | Ergebnis |
 |---|---|---|
-| 1 | Lese-Schicht `tools/` nach ADR-014 | 11 lesende Werkzeuge mit Pydantic-Modellen, geprüften Eingaben, Tests |
+| 1 | Lese-Schicht `tools/` nach ADR-014 | 13 lesende Werkzeuge mit Pydantic-Modellen, geprüften Eingaben, Tests |
 | 2 | Lesefunktionen in `storage` | Störung einzeln, Seiten, Diagnosen mehrerer Störungen, Verlauf verdichtet in SQLite, Kontexte mit Nutzung, Ereignisse im Fenster |
 | 3 | Technik-Entscheidung | ADR-015: Standardbibliothek + statische Seite + uPlot, keine neue Python-Abhängigkeit |
 | 4 | Server und Befehl | `rootping web` (`--port`, `--no-browser`), `[web]` in der Konfiguration, nur `127.0.0.1`, nur lesend |
