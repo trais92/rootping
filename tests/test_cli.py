@@ -240,3 +240,51 @@ def test_analyze_rejects_unclear_period(tmp_path: Path) -> None:
     result = runner.invoke(cli.app, ["analyze", "--config", str(config), "--since", "gestern"])
     assert result.exit_code == 2
     assert "Beispiele: 30m, 24h, 7d, all" in result.output
+
+
+class _FakeServer:
+    """Statt eines echten Servers: endet sofort wie nach Strg+C."""
+
+    closed = False
+
+    def serve_forever(self) -> None:
+        raise KeyboardInterrupt
+
+    def server_close(self) -> None:
+        _FakeServer.closed = True
+
+
+@pytest.mark.usefixtures("restore_logging")
+def test_web_starts_and_stops(
+    fake_network: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[str] = []
+    monkeypatch.setattr(cli, "make_server", lambda app: _FakeServer())
+    monkeypatch.setattr(cli.webbrowser, "open", opened.append)
+
+    result = runner.invoke(
+        cli.app, ["web", "--config", str(write_config(tmp_path)), "--port", "9999"]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "http://127.0.0.1:9999/" in result.output
+    assert "Erst 'rootping run' starten" in result.output  # noch keine Datenbank
+    assert opened == ["http://127.0.0.1:9999/"]
+    assert _FakeServer.closed
+
+
+@pytest.mark.usefixtures("restore_logging")
+def test_web_reports_busy_port(
+    fake_network: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def busy(app: object) -> None:
+        raise OSError(98, "Address already in use")
+
+    monkeypatch.setattr(cli, "make_server", busy)
+
+    result = runner.invoke(
+        cli.app, ["web", "--config", str(write_config(tmp_path)), "--no-browser"]
+    )
+
+    assert result.exit_code == 1
+    assert "--port" in result.output

@@ -1,0 +1,37 @@
+<!doctype html>
+<!--
+  RootPing-Weboberfläche: eine einzige Seite. Die Inhalte baut js/app.js aus
+  den Daten von /api/... (nur lesend). Aufbau: docs/weboberflaeche.md
+-->
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RootPing</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/vendor/uPlot.min.css">
+  <link rel="stylesheet" href="/static/app.css">
+  <!-- Theme vor dem ersten Zeichnen setzen, damit nichts aufblitzt. -->
+  <script src="/static/js/theme-init.js"></script>
+</head>
+<body>
+  <div class="layout">
+    <header class="topbar">
+      <a class="brand" href="#/">Root<span>Ping</span></a>
+      <div class="device" id="device"></div>
+      <div class="spacer"></div>
+      <div class="live" id="live"><span class="dot"></span><span>lädt …</span></div>
+      <div class="controls">
+        <div class="segmented" id="ranges" role="group" aria-label="Zeitraum"></div>
+        <button id="refresh" type="button" title="Automatisch aktualisieren">Live</button>
+        <button id="notify" type="button" title="Bei neuen Störungen eine Browser-Meldung zeigen">Melden</button>
+        <button id="theme" type="button" title="Hell/Dunkel umschalten">Hell/Dunkel</button>
+      </div>
+    </header>
+    <nav class="sidebar" id="nav" aria-label="Seiten"></nav>
+    <main id="view"><p class="loading">lädt …</p></main>
+  </div>
+  <script src="/static/vendor/uPlot.iife.min.js"></script>
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

@@ -9,13 +9,16 @@ Befehle:
 - ``rootping status``: aktueller Stand, letzte Stunde und letzte Störungen (nur lesend).
 - ``rootping analyze``: Störungserkennung und Regel-Diagnose über alte Messungen
   nachspielen, z. B. um neue Schwellen auszuprobieren (nur lesend, speichert nichts).
+- ``rootping web``: lokale Weboberfläche mit Verlauf, Störungen und Diagnosen
+  starten (nur lesend, ``docs/weboberflaeche.md``).
 
-Die CLI enthält keine Logik, sie ruft nur ``config``, ``service``, ``platform``
-und ``analysis`` auf. Ausgaben an den Menschen gehen über ``typer.echo``.
+Die CLI enthält keine Logik, sie ruft nur ``config``, ``service``, ``platform``,
+``analysis`` und ``web`` auf. Ausgaben an den Menschen gehen über ``typer.echo``.
 """
 
 import asyncio
 import logging
+import webbrowser
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated
@@ -34,6 +37,7 @@ from rootping.probes.ping import ECHO_PERIOD_S, fixed_rate_echoes, is_ipv4
 from rootping.service import build_analyzer, build_probes, run_service
 from rootping.storage import MigrationError, Storage
 from rootping.timeutil import utc_now
+from rootping.web.server import WebApp, make_server
 
 app = typer.Typer(
     help="RootPing: misst Ping zum Router und ins Internet und speichert alles in SQLite.",
@@ -251,6 +255,59 @@ def analyze(
         lines = report.analyze_lines(analyzer.stats, sink, period=period, now=now, details=details)
     for line in lines:
         typer.echo(line)
+
+
+@app.command()
+def web(
+    config: ConfigOption = None,
+    port: Annotated[
+        int | None, typer.Option(min=1, max=65535, help="Port (Standard: [web] port, 8765).")
+    ] = None,
+    browser: Annotated[
+        bool, typer.Option("--browser/--no-browser", help="Browser automatisch öffnen.")
+    ] = True,
+    verbose: Annotated[bool, typer.Option("--verbose", "-v", help="Mehr Details.")] = False,
+) -> None:
+    """Startet die Weboberfläche (nur lesend). Beenden mit Strg+C.
+
+    Läuft neben 'rootping run' und zeigt Verlauf, Störungen, Diagnosen und
+    Netze. Standardmäßig nur auf diesem Rechner erreichbar (127.0.0.1).
+    """
+    settings = _load(config)
+    if port is not None:
+        settings = settings.model_copy(
+            update={"web": settings.web.model_copy(update={"port": port})}
+        )
+    log_file = setup_logging("web", verbose=verbose)
+    application = WebApp(settings)
+    try:
+        server = make_server(application)
+    except OSError as err:
+        typer.echo(
+            f"Port {settings.web.port} ist nicht verfügbar ({err.strerror}). "
+            "Anderen Port mit --port wählen.",
+            err=True,
+        )
+        raise typer.Exit(code=1) from err
+
+    host = settings.web.host
+    shown = "127.0.0.1" if host in {"0.0.0.0", "::"} else host
+    url = f"http://{shown}:{settings.web.port}/"
+    typer.echo(f"RootPing {__version__} – Weboberfläche: {url}")
+    typer.echo(f"Datenbank: {settings.database_path()} (nur lesend)")
+    if host not in {"127.0.0.1", "localhost", "::1"}:
+        typer.echo(f"WARNUNG: gebunden an {host}, die Messdaten sind im Netz lesbar.", err=True)
+    if not settings.database_path().is_file():
+        typer.echo("Hinweis: Noch keine Datenbank. Erst 'rootping run' starten.", err=True)
+    typer.echo(f"Log-Datei: {log_file}. Beenden mit Strg+C.")
+    if browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        typer.echo("Beendet.")
+    finally:
+        server.server_close()
 
 
 @app.callback()

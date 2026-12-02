@@ -63,6 +63,17 @@ Erklärung mit Beispielen: [erkennung.md](erkennung.md). Neue Werte am besten er
 
 In einem Abschnitt wie `[thresholds.ping_internet]` trägt man nur die Werte ein, die man ändern will; die anderen behalten ihren Standard. Eine Kennzahl schaltet man ab, indem man die Schwelle sehr hoch setzt (z. B. `max_ms = 100000`), weil TOML kein „leer“ kennt.
 
+### Weboberfläche (seit Sprint 3)
+
+Erklärung: [weboberflaeche.md](weboberflaeche.md). Änderungen gelten nach einem Neustart von `rootping web`.
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `web.host` | `"127.0.0.1"` | Adresse des Servers. Standard: nur dieser Rechner. `"0.0.0.0"` macht die Messdaten im ganzen Netz lesbar und schaltet die Prüfung des `Host`-Kopfs ab |
+| `web.port` | 8765 | TCP-Port; einmalig auch per `rootping web --port` |
+| `web.refresh_seconds` | 10 | so oft lädt die Oberfläche neue Daten (0 = nie automatisch, höchstens 3600) |
+| `web.max_points` | 600 | höchstens so viele Punkte pro Linie im Verlauf (50 bis 5000) |
+
 ## Eine Einstellung hinzufügen
 
 1. Feld im passenden Modell ergänzen (z. B. `PingSettings` in `probes/ping.py`), mit Standardwert, Prüfung (`Field(gt=0)` …) und Beschreibung im Docstring.
