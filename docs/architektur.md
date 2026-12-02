@@ -1,6 +1,6 @@
-# Architektur (Stand Sprint 2)
+# Architektur (Stand Sprint 3)
 
-> Stand 29.11.2026 · beschreibt den Code unter `src/rootping/` · gehört zu [projektplan.md](projektplan.md)
+> Stand 02.12.2026 · beschreibt den Code unter `src/rootping/` · gehört zu [projektplan.md](projektplan.md)
 
 Diese Seite ist die Landkarte des Codes: welche Module es gibt, wer wen aufruft und wo man etwas ändert. Die Gründe für die großen Entscheidungen stehen in den [ADRs](adr/README.md).
 
@@ -8,7 +8,7 @@ Diese Seite ist die Landkarte des Codes: welche Module es gibt, wer wen aufruft 
 
 ```mermaid
 flowchart LR
-  cli["cli.py<br>run · check · status · analyze"] --> service["service.py"]
+  cli["cli.py<br>run · check · status · analyze · web"] --> service["service.py"]
   cli --> config["config.py<br>TOML + Umgebung"]
   service --> sched["scheduler.py<br>Takt · Sicherheitsnetz"]
   service --> reg["probes/__init__.py<br>PROBES-Liste"]
@@ -29,6 +29,9 @@ flowchart LR
   engine <--> storage
   cli -. status · analyze .-> report["analysis/report.py<br>Texte"]
   report --> engine
+  cli -. web .-> web["web/server.py<br>Weboberfläche"]
+  web --> tools["tools/<br>lesende Werkzeuge"]
+  tools --> storage
 ```
 
 **Lesart:** Pfeile zeigen „ruft auf“. Die Probes geben ihre Ergebnisse an den Scheduler zurück; der Scheduler schreibt Messungen und Ereignisse über `storage` in die Datenbank. Nach jeder Runde liest der `Analyzer` das Neue und schreibt Störungen und Diagnosen, im selben Event-Loop, also nie gleichzeitig mit dem Scheduler ([ADR-013](adr/013-auswertung-aus-der-datenbank.md)).
@@ -37,7 +40,7 @@ flowchart LR
 
 | Modul | Aufgabe | Ändern, wenn … | Doku |
 |---|---|---|---|
-| `cli.py` | Befehle `run`, `check`, `status`, `analyze`, nur Ein- und Ausgabe | ein Befehl dazukommt | [entwicklung.md](entwicklung.md), [erkennung.md](erkennung.md#befehle) |
+| `cli.py` | Befehle `run`, `check`, `status`, `analyze`, `web`, nur Ein- und Ausgabe | ein Befehl dazukommt | [entwicklung.md](entwicklung.md), [erkennung.md](erkennung.md#befehle) |
 | `config.py` | Konfiguration lesen und prüfen (pydantic-settings) | eine Einstellung dazukommt | [konfiguration.md](konfiguration.md) |
 | `service.py` | Baut aus der Konfiguration Probes, Scheduler und Analyzer und startet sie | selten | [messdienst.md](messdienst.md) |
 | `scheduler.py` | Fester Takt, Fehlerfang, Messlücken, Netzwechsel, Speichern | sich am Ablauf etwas ändert | [messdienst.md](messdienst.md) |
@@ -56,6 +59,8 @@ flowchart LR
 | `analysis/rules.py` | Regel-Baseline: Entscheidungsbaum, Texte, Empfehlungen | sich eine Regel ändert | [erkennung.md](erkennung.md#die-regel-baseline) |
 | `analysis/engine.py` | Liest neue Zeilen, verbindet die Schritte, schreibt in eine Senke (Datenbank oder Speicher) | selten | [ADR-013](adr/013-auswertung-aus-der-datenbank.md) |
 | `analysis/report.py` | Texte für `status` und `analyze` | sich die Ausgabe ändert | [erkennung.md](erkennung.md#befehle) |
+| `tools/` | Lese-Schicht: lesende Werkzeuge über die Datenbank, feste Rückgabetypen (Pydantic) | ein Werkzeug dazukommt | [werkzeuge.md](werkzeuge.md) |
+| `web/` | Weboberfläche: Server (`server.py`) und statische Seite (`static/`) | sich eine Seite oder Route ändert | [weboberflaeche.md](weboberflaeche.md) |
 | `logsetup.py` | Logging in Konsole (stderr) und Datei | selten | – |
 | `timeutil.py` | Zeitstempel in UTC und genau einem Format | nie | [datenmodell.md](datenmodell.md) |
 
@@ -72,7 +77,7 @@ flowchart LR
 
 ## Geplant: Oberfläche, Agent und MCP
 
-> Skizze, noch nicht gebaut: Oberfläche und Lese-Werkzeuge in Sprint 3, Agent und Live-Werkzeuge in Sprint 5, MCP-Server in Sprint 6. Entscheidung zu den Werkzeugen: [ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md).
+> Oberfläche und Lese-Werkzeuge sind seit Sprint 3 gebaut; Agent und Live-Werkzeuge folgen in Sprint 5, der MCP-Server in Sprint 6. Entscheidung zu den Werkzeugen: [ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md).
 
 ```mermaid
 flowchart LR
@@ -86,26 +91,9 @@ flowchart LR
 
 **Grundsatz:** Agent, MCP-Server und Weboberfläche sind nur *Oberflächen*. Sie rufen ausschließlich das Paket `tools/` auf, nie `storage` direkt. Neue Fähigkeiten entstehen als Werkzeug in `tools/` und stehen dann allen drei zur Verfügung.
 
-### Weboberfläche (Sprint 3)
+### Weboberfläche (seit Sprint 3 gebaut)
 
-| Punkt | Plan |
-|---|---|
-| Start | `rootping web`, lauscht nur auf `127.0.0.1`, öffnet den Browser |
-| Rechte | nur lesend: Datenbank im Nur-Lesen-Modus, keine Live-Werkzeuge, nichts änderbar |
-| Aufbau | kleiner Python-Webserver, der die Werkzeuge aus `tools/` als JSON ausliefert, dazu statische Seiten mit Diagrammen. Die genaue Bibliothek wird zu Beginn von Sprint 3 per ADR entschieden. |
-| Läuft neben dem Messdienst | ja, dank WAL liest sie, während der Messdienst schreibt |
-
-**Seiten** (feste Seitenleiste, oben Zeitraum und Gerät als Filter, die für alle Seiten gelten):
-
-| Seite | Inhalt |
-|---|---|
-| Übersicht | aktueller Zustand je Messreihe (wie `rootping status`), offene Störung, letzte Ereignisse |
-| Verlauf | Zeitreihen je Probe und Ziel (Mittelwert, Höchstwert, Verlust, Jitter) mit eingezeichneten Schwellen; Störungen als farbige Bänder, Messlücken und Netzwechsel als Markierungen |
-| Störungen | Liste mit Filter; Detailseite mit den Messungen im Diagnose-Fenster und den Diagnosen von Regeln und Agent **nebeneinander** (Agent ab Sprint 5), Belege verlinkt auf die Messwerte |
-| Auswertung | Trefferquote je Entscheider und Szenario, Konfusionsmatrix, Kosten (ab Sprint 6, vorher ein Hinweis „noch keine Auswertung“) |
-| Netz und Geräte | Netzwerk-Kontexte (Gerät, eigene IP, Router, VPN) und Ereignisse |
-
-Jede Zahl auf der Oberfläche führt mit einem Klick zu den Messwerten dahinter. So bleibt auch eine dichte, technische Ansicht nachvollziehbar.
+`rootping web` startet einen kleinen Server (`web/server.py`, Standardbibliothek), der die Werkzeuge aus `tools/` als JSON ausliefert, dazu eine statische Seite mit Diagrammen (uPlot). Nur `127.0.0.1`, nur lesend. Seiten, Schnittstelle und Erweitern: [weboberflaeche.md](weboberflaeche.md), Entscheidung: [ADR-015](adr/015-weboberflaeche-standardbibliothek-und-uplot.md).
 
 ## Sicherheit
 
@@ -116,4 +104,5 @@ Jede Zahl auf der Oberfläche führt mit einem Klick zu den Messwerten dahinter.
 | Eingaben | Ping- und DNS-Ziele müssen IPv4-Adressen sein, geprüft beim Start ([ADR-011](adr/011-ping-ziele-adressen-namen-nur-auf-wunsch.md)). |
 | Datenbank | Werte nur über Platzhalter (`?`), nie in SQL-Text eingesetzt. Einzige Ausnahme: die Versionsnummer beim Migrieren, eine aus dem Dateinamen geprüfte Zahl. `STRICT`-Tabellen prüfen Typen. Ein Nur-Lesen-Modus für spätere Werkzeuge ist vorhanden. |
 | Geheimnisse | Keine im Code oder in der Konfiguration. `config.toml` und `*.db` stehen in `.gitignore`, weil sie echte Netzwerkdaten enthalten. |
+| Weboberfläche | Nur `127.0.0.1`, nur GET, Datenbank nur lesend, Prüfung des `Host`-Kopfs, Content-Security-Policy ([weboberflaeche.md](weboberflaeche.md#sicherheit)). |
 | Lieferkette | `uv.lock` mit Hashes, 7 Tage Cooldown, Dependabot mit Cooldown, Actions auf SHA gepinnt, zizmor in der CI. |

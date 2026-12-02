@@ -1,0 +1,112 @@
+# Weboberfläche
+
+> Stand 02.12.2026 · Code: `src/rootping/web/`, `src/rootping/tools/` · Entscheidungen: [ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md), [ADR-015](adr/015-weboberflaeche-standardbibliothek-und-uplot.md) · Sprint: [Sprint 3](sprints/sprint-3-weboberflaeche.md)
+
+Die Weboberfläche zeigt alles, was RootPing gespeichert hat, an einer Stelle: aktueller Zustand, Verlauf, Störungen mit Diagnosen, einzelne Messrunden, Netze und Geräte. Sie ist **nur lesend** und läuft neben dem Messdienst.
+
+## Starten
+
+```bash
+uv run rootping run    # Messdienst (eigenes Fenster), falls er nicht schon läuft
+uv run rootping web    # öffnet http://127.0.0.1:8765/ im Browser, Strg+C beendet
+```
+
+| Option | Bedeutung |
+|---|---|
+| `--port 9000` | anderer Port (Standard aus `[web] port`, 8765) |
+| `--no-browser` | Browser nicht automatisch öffnen |
+| `--config datei.toml` | andere Konfiguration (z. B. andere Datenbank) |
+| `-v` | Zugriffe im Log zeigen |
+
+Die Oberfläche liest dieselbe Datenbank wie `rootping status`. Gibt es noch keine, startet sie trotzdem und erklärt, dass erst `rootping run` laufen muss. Einstellungen: [konfiguration.md](konfiguration.md#weboberfläche-seit-sprint-3).
+
+## Seiten
+
+Oben stehen Gerät, eigene IP, Router und VPN der neuesten Messung, die Zeit der letzten Messung (Punkt grün, gelb bei über 2 Minuten, rot bei offener Störung), der **Zeitraum** und der Schalter **Live** (lädt alle `refresh_seconds` neu). Der Zeitraum gilt für Verlauf, Messrunden und Netz und bleibt beim Seitenwechsel erhalten.
+
+| Seite | Was man dort findet | Woher die Daten kommen |
+|---|---|---|
+| **Übersicht** | Kacheln (Messreihen unauffällig, Anteil auffälliger Runden in der letzten Stunde, Störungen, gespeicherte Runden), Stand je Messreihe mit Begründung, Gerät und Netz, letzte Störungen mit Diagnose je Quelle, Diagramme der letzten Stunde. Banner bei offener Störung oder wenn keine Messungen mehr ankommen. | `get_overview`, `get_series` |
+| **Verlauf** | Sieben Diagramme: Router (Mittel und Spitze), Internet (Mittel je Ziel), Spitzen, Paketverlust, Jitter, DNS je Server, fehlgeschlagene Runden. Schwellen als rote gestrichelte Linien, Störungen als rote Bänder, Messlücken, Netzwechsel und Start/Stopp als graue Linien. Bereich mit der Maus ziehen = vergrößern (die Daten werden dann feiner nachgeladen). | `get_series` |
+| **Störungen** | Alle Störungen mit Dauer, Status, Auslöser und auslösenden Werten, Diagnose der Regeln und des KI-Agenten nebeneinander und ob beide übereinstimmen. Filter nach Status, Schicht und Messart. | `list_incidents` |
+| **Störung #N** | Eckdaten, Gerät und Netz, Diagnosen als Karten nebeneinander (Ursache, Sicherheit, Empfehlung, Belege, bei der KI auch Modell, Tokens und Kosten), Diagramme im Diagnose-Fenster, Tabelle der Runden darin. Ein Klick auf „Runde #…“ in den Belegen springt zur Runde. | `get_incident`, `get_series`, `get_measurements` |
+| **Messrunden** | Jede Runde einzeln, mit Bewertung nach den aktuellen Schwellen und Begründung. Filter nach Messreihe und „nur auffällige“, Blättern. Hierhin führen die Klicks aus der Übersicht. | `get_measurements` |
+| **Netz und Geräte** | Alle Netzwerk-Kontexte (Gerät, eigene IP, Router, Netzwerkkarte, VPN, erste und letzte Messung, Anzahl), Ereignisse im Zeitraum. | `list_network_contexts`, `get_events` |
+| **Auswertung** | Regeln gegen KI: Anzahl Diagnosen je Schicht und Quelle, wie viele Störungen beide diagnostiziert haben, Übereinstimmung, Vergleich je Störung. Platzhalter für die Labor-Auswertung (Sprint 6). | `compare_diagnoses` |
+| **Einstellungen** | Schwellen, Störungserkennung, Regel-Diagnose, Probes und `[web]`, wie sie gerade gelten. Nur Anzeige. | Konfiguration |
+
+**KI-Diagnosen** gibt es noch nicht. Die Oberfläche ist darauf vorbereitet: Regeln (`source = 'rules'`) und Agent (`source = 'agent'`) stehen in derselben Tabelle `diagnoses`. Sobald der Agent schreibt, füllen sich die Spalte „KI-Agent“, die rechte Karte auf der Detailseite und die Seite „Auswertung“ ohne Änderung an der Oberfläche.
+
+Bewertungen („auffällig“) werden wie bei `rootping status` mit den **aktuellen** Schwellen berechnet. Nach einer Änderung in `config.toml` und einem Neustart von `rootping web` gelten die neuen Schwellen auch für alte Messungen. Störungen und Diagnosen dagegen sind gespeichert und ändern sich dadurch nicht.
+
+## Aufbau
+
+```mermaid
+flowchart LR
+  browser["Browser<br>static/index.html + js/"] -- "GET /api/..." --> server["web/server.py<br>WebApp"]
+  server --> tools["tools/read.py<br>lesende Werkzeuge"]
+  tools --> models["tools/models.py<br>Pydantic-Modelle"]
+  tools --> storage[("storage/<br>Nur-Lesen-Modus")]
+  tools --> anomaly["analysis/anomaly.py<br>Bewertung"]
+  run["rootping run<br>Messdienst"] -- schreibt --> storage
+```
+
+- **`tools/`** ist die Lese-Schicht nach ADR-014: reine Funktionen über eine nur lesend geöffnete Datenbank, mit geprüften Eingaben (`ValueError` bei Unsinn) und festen Rückgabetypen. Beschreibung der Werkzeuge: [werkzeuge.md](werkzeuge.md).
+- **`web/server.py`** übersetzt URL-Parameter in Werkzeug-Aufrufe und Ergebnisse in JSON. `WebApp.handle()` arbeitet ohne Netzwerk und ist deshalb direkt testbar; `make_server()` hängt sie an einen `ThreadingHTTPServer`. Jede Anfrage hat ihre eigene Datenbankverbindung (WAL erlaubt Lesen neben dem schreibenden Messdienst).
+- **`web/static/`** ist die Seite selbst, ohne Build-Schritt:
+
+| Datei | Aufgabe |
+|---|---|
+| `index.html` | Gerüst: Kopfleiste, Seitenleiste, Inhaltsbereich |
+| `app.css` | alle Stile; Farben als Variablen, hell und dunkel |
+| `js/app.js` | Einstieg: Seitenliste `PAGES`, Kopfleiste, Live-Modus, Seitenwechsel |
+| `js/state.js` | Zustand in der Adresse (`#/seite?since=24h`), Links, Filter |
+| `js/api.js` | eine Funktion pro Schnittstelle |
+| `js/format.js` | alle deutschen Bezeichnungen, Zahlen- und Zeitformate, Abzeichen |
+| `js/dom.js` | `h()` baut Elemente, Texte immer über `textContent` |
+| `js/charts.js` | uPlot-Diagramme mit Schwellen, Störungsbändern, Ereignissen, Zoom |
+| `js/pages/*.js` | eine Datei pro Seite; `series-charts.js` legt fest, welche Kennzahl in welchem Diagramm steht |
+| `vendor/` | uPlot 1.6.31 (MIT) mit Lizenz |
+
+## Schnittstelle
+
+Alle Antworten sind JSON, Zeiten ISO 8601 in UTC (`...Z`), Verlaufswerte in Unix-Sekunden. Zeitfenster gibt man entweder als `since` (`15m`, `24h`, `7d`, `all`) oder als `start`/`end` (ISO 8601 mit Zeitzone) an; ohne Angabe gelten 24 Stunden. Fehler kommen als `{"error": "..."}` mit Status 400 (ungültige Angabe), 403 (fremder Host), 404, 405 (nicht GET) oder 503 (keine Datenbank).
+
+| Pfad | Parameter | Werkzeug |
+|---|---|---|
+| `/api/overview` | `lookback` (Minuten, Standard 60) | `get_overview` |
+| `/api/series` | Zeitfenster, `points` (Standard `[web] max_points`) | `get_series` |
+| `/api/measurements` | Zeitfenster, `probe`, `target`, `anomalous=1`, `limit`, `offset` | `get_measurements` |
+| `/api/incidents` | `limit`, `offset` | `list_incidents` |
+| `/api/incidents/<id>` | – | `get_incident` (Fenster aus `[rules]`) |
+| `/api/contexts` | – | `list_network_contexts` |
+| `/api/events` | Zeitfenster | `get_events` |
+| `/api/compare` | `recent` | `compare_diagnoses` |
+| `/api/settings` | – | Konfiguration (Schwellen, Regeln, Probes, `[web]`) |
+
+Die Schnittstelle eignet sich auch zum schnellen Nachsehen ohne Oberfläche, z. B. `curl http://127.0.0.1:8765/api/incidents?limit=5`.
+
+## Sicherheit
+
+| Thema | Umsetzung |
+|---|---|
+| Erreichbarkeit | Standard `127.0.0.1`: nur dieser Rechner. Andere Adressen nur bewusst über `[web] host`, mit Warnung beim Start. |
+| Nur lesen | Datenbank im Nur-Lesen-Modus, nur `GET` und `HEAD`, keine Live-Messungen. |
+| DNS-Rebinding | Der `Host`-Kopf muss `127.0.0.1`, `localhost`, `[::1]` oder der konfigurierte Host sein, sonst 403. So kann eine fremde Webseite die Messdaten nicht über einen eigenen Namen auf `127.0.0.1` auslesen. |
+| Skripte | Content-Security-Policy erlaubt nur eigene Dateien; kein CDN, keine eingebetteten Skripte. Werte aus der Datenbank werden nie als HTML eingesetzt. |
+| Statische Dateien | Nur bekannte Endungen aus dem Paketordner, kein `..`, keine Backslashes. |
+
+## Erweitern
+
+- **Neues Diagramm:** Eintrag in `CHARTS` in `js/pages/series-charts.js` (Messarten, Kennzahl, Einheit, Schwellen). Braucht es eine neue Kennzahl, kommt sie in `Storage.measurement_buckets` und `tools.models.Series`.
+- **Neue Seite:** Modul unter `js/pages/` mit `export async function render(ctx)`, Eintrag in `PAGES` in `js/app.js`.
+- **Neue Daten:** zuerst ein Werkzeug in `tools/read.py` mit Modell in `tools/models.py` und Test in `tests/test_tools.py`, dann eine Route in `WebApp` und eine Funktion in `js/api.js`. So steht das Werkzeug auch Agent und MCP-Server zur Verfügung.
+- **Neue Messart, Schicht oder Quelle:** deutsche Bezeichnung in `js/format.js`. Fehlt sie, zeigt die Oberfläche den technischen Namen.
+- **Farben:** nur in `app.css` (`--series-1` bis `--series-8`, `--ok`, `--warn`, `--bad`). Jede Messreihe behält ihre Farbe, solange die Seite offen ist.
+
+## Testen
+
+- `tests/test_tools.py`: alle Werkzeuge gegen eine simulierte Provider-Störung (`tests/labsim.py`), inklusive einer nachträglich eingefügten KI-Diagnose.
+- `tests/test_web.py`: alle Routen, Fehlerfälle, Host-Prüfung, Pfade außerhalb von `static/`, ein echter Server für die Kopfzeilen.
+- `tests/test_cli.py`: `rootping web` startet und meldet einen belegten Port.
+- Die Oberfläche selbst wird von Hand geprüft: `rootping web` gegen eine Datenbank mit Störungen, jede Seite einmal hell und dunkel, einmal schmal (Handy-Breite).
