@@ -4,7 +4,7 @@ Ein schlankes Netzwerk-Diagnose-Tool mit KI-Agent. RootPing misst Ping (Router u
 
 Über simulierte Netzwerkfehler (netem) wird verglichen, wie gut die KI gegenüber festen Regeln abschneidet.
 
-> **Status:** Sprint 2 von 5. Der Messdienst misst Ping zum Router und ins Internet (1 Echo pro Sekunde, zusammengefasst alle 10 s mit Mittelwert, Höchstwert, Verlust und Jitter) und DNS, speichert alles in SQLite und erkennt Störungen. Eine Regel-Diagnose bestimmt die Ursache (Heimnetz, Provider, einzelnes Ziel oder DNS). Störungslabor und KI folgen in Sprint 3 und 4 ([Projektplan](docs/projektplan.md)).
+> **Status:** Sprint 2 von 6 abgeschlossen. Der Messdienst misst Ping zum Router und ins Internet (1 Echo pro Sekunde, zusammengefasst alle 10 s mit Mittelwert, Höchstwert, Verlust und Jitter) und DNS, speichert alles in SQLite und erkennt Störungen. Eine Regel-Diagnose bestimmt die Ursache (Heimnetz, Provider, einzelnes Ziel oder DNS). Es folgen eine Weboberfläche (Sprint 3), das Störungslabor (Sprint 4), die KI-Diagnose (Sprint 5) und die Auswertung mit MCP-Server (Sprint 6), siehe [Projektplan](docs/projektplan.md).
 
 ## Schnellstart
 
@@ -36,6 +36,7 @@ Entwickelt wird mit Python 3.15 (`.python-version`), unterstützt wird ab 3.14. 
 | Ping und DNS messen | [docs/ping.md](docs/ping.md), [docs/dns.md](docs/dns.md) |
 | Messdienst (Takt, Lücken, Netzwechsel) | [docs/messdienst.md](docs/messdienst.md) |
 | Störungen erkennen, Regel-Diagnose | [docs/erkennung.md](docs/erkennung.md), [docs/diagnose.md](docs/diagnose.md) |
+| Auswertung KI gegen Regeln | [docs/auswertung.md](docs/auswertung.md) |
 | Konfiguration | [docs/konfiguration.md](docs/konfiguration.md), [config.example.toml](config.example.toml) |
 | Datenbank | [docs/datenmodell.md](docs/datenmodell.md) |
 | Entwickeln, testen, CI | [docs/entwicklung.md](docs/entwicklung.md) |

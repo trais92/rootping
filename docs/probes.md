@@ -169,7 +169,7 @@ Nicht nötig: Datenbank, Scheduler oder andere Probes anfassen.
 
 - **Unit-Tests:** Der eigentliche Netzwerkaufruf (`echo()` aus `rootping/net/icmp.py`, `query()` aus `rootping/net/dns_query.py`) wird durch eine Fälschung ersetzt. Die Probes nehmen ihn dafür als optionalen Parameter entgegen (`PingInternetProbe(settings, echo=fake)`). So prüft man z. B., dass bei 2 von 10 verlorenen Paketen `loss_pct == 20.0` herauskommt, ohne Netzwerk.
 - **`FakeProbe`:** Eine Probe für Tests, die vorgegebene Ergebnisse liefert. Damit lassen sich Scheduler, Störungserkennung und Regeln testen.
-- **Labor:** Die echten Probes laufen gegen die Container (ab Sprint 3). Bis dahin simuliert `tests/labsim.py` die Szenarien ([erkennung.md](erkennung.md#ergebnis-im-simulierten-labor)).
+- **Labor:** Die echten Probes laufen gegen die Container (ab Sprint 4). Bis dahin simuliert `tests/labsim.py` die Szenarien ([erkennung.md](erkennung.md#ergebnis-im-simulierten-labor)).
 
 ## Und Traceroute?
 

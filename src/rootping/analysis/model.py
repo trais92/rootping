@@ -36,7 +36,7 @@ class Source(StrEnum):
     RULES = "rules"
     """Die Regel-Baseline (``rootping.analysis.rules``)."""
     AGENT = "agent"
-    """Der Claude-Agent (ab Sprint 4)."""
+    """Der Claude-Agent (ab Sprint 5)."""
 
 
 class EndReason(StrEnum):

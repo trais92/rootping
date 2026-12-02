@@ -8,7 +8,7 @@ Sprint 2 bringt Störungserkennung und Regel-Diagnose ([erkennung.md](../erkennu
 
 1. Im Messdienst sollen Störungen sofort erkannt und gespeichert werden (später löst das den Agenten aus).
 2. Schwellen sollen sich an echten Daten ausprobieren lassen, ohne etwas kaputt zu machen; RootPing sammelt seit Sprint 1 echte Daten.
-3. Im Labor (Sprint 3) und in der Auswertung (Sprint 5) muss dasselbe Ergebnis herauskommen, egal ob live oder später nachgerechnet. Sonst ist der Vergleich KI vs. Regeln nicht reproduzierbar.
+3. Im Labor und in der Auswertung muss dasselbe Ergebnis herauskommen, egal ob live oder später nachgerechnet. Sonst ist der Vergleich KI vs. Regeln nicht reproduzierbar.
 
 ## Entscheidung
 1. **Die Auswertung liest aus der Datenbank**, nicht aus dem Speicher des Schedulers. Ein `Analyzer` merkt sich, bis zu welcher ID er `measurements` und `events` gelesen hat, und verarbeitet bei jedem Aufruf nur das Neue.

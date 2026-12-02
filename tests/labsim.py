@@ -1,6 +1,6 @@
 """Simuliertes Störungslabor: erzeugt Messreihen für die 10 Szenarien aus ``docs/diagnose.md``.
 
-Das echte Labor (Docker + netem) kommt in Sprint 3. Bis dahin simuliert dieses
+Das echte Labor (Docker + netem) kommt in Sprint 4. Bis dahin simuliert dieses
 Modul dieselbe Topologie auf Ebene einzelner Echos, damit Erkennung und
 Regel-Diagnose schon jetzt gegen alle Szenarien getestet werden können:
 

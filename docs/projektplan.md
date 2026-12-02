@@ -1,7 +1,7 @@
 # RootPing – Projektplan (Lite-Version)
 
 > Erstellt 26.11.2026 in Sprint 0 · zuletzt aktualisiert 02.12.2026 (nach Sprint 2)
-> Umfang: 5 Sprints à 1 Woche, ca. 10 Stunden pro Sprint, plus Sprint 0 (Theorie)
+> Umfang: 6 Sprints à 1 Woche, ca. 10 Stunden pro Sprint, plus Sprint 0 (Theorie)
 
 **Pitch:** *„Mein Agent findet heraus, warum dein Internet hakt, und ich habe gemessen, wie oft er recht hat.“*
 
@@ -32,14 +32,15 @@
 | Ping zum Router (Gateway automatisch erkannt) | WLAN-Werte (stark plattformabhängig) |
 | Ping zu 2–3 Internet-Zielen | macOS, Autostart als Dienst (Windows wie Linux) |
 | DNS-Abfragen gegen System-DNS und einen öffentlichen DNS | Dauerhaftes Traceroute, HTTPS-Prüfungen, ARP-Geräteliste |
-| Traceroute **auf Anfrage** (CLI, MCP, Agent) | |
+| Traceroute **auf Anfrage** (CLI, MCP, Agent), *optional, wenn Zeit bleibt* | |
 | Gaming-taugliche Messung: 1 Ping/s, Maximalwert, absolute Schwellen | |
-| SQLite-Speicherung | Dashboard (stattdessen CLI) |
+| SQLite-Speicherung | Bearbeiten über die Oberfläche (sie zeigt nur an) |
 | Störungserkennung mit festen Schwellwerten | Normalwerte nach Tageszeit (braucht Wochen an Daten) |
 | Regel-Baseline (Entscheidungsbaum) | Wochenbericht, Desktop-Benachrichtigungen |
 | Claude-Agent mit Werkzeugen | Releases für alle Systeme |
 | MCP-Server (gleiche Werkzeuge) | |
 | Störungslabor (Docker + netem) und Auswertung | |
+| Lokale Weboberfläche, nur lesend (Verlauf, Störungen, Diagnosen, Auswertung), vorgezogen in Sprint 3 | |
 
 Zielplattformen: **Windows und Linux**. RootPing selbst (Messungen, Erkennung, Agent, MCP) läuft auf beiden. Das Störungslabor bleibt in Linux-Containern, denn `tc netem` gibt es nur unter Linux; unter Windows läuft es über Docker Desktop (WSL2).
 
@@ -63,7 +64,7 @@ Zielplattformen: **Windows und Linux**. RootPing selbst (Messungen, Erkennung, A
 
 **Auch fürs Gaming:** Jeder Wert, der nicht dem guten Zustand entspricht, wird markiert, z. B. schon ein Ping über 60 ms oder ein einzelnes verlorenes Paket. Dafür gibt es zwei Stufen, *Auffälligkeit* und *Störung*, mit absoluten, konfigurierbaren Schwellen. Details in [diagnose.md](diagnose.md).
 
-**Traceroute auf Anfrage:** per `rootping trace`, über MCP oder als Werkzeug des Agenten bei einer Störung. Nie dauerhaft im Hintergrund, weil es langsam ist und fremde Router belastet.
+**Traceroute auf Anfrage:** per `rootping trace`, über MCP oder als Werkzeug des Agenten bei einer Störung. Nie dauerhaft im Hintergrund, weil es langsam ist und fremde Router belastet. Optional: Für die Auswertung spielt es keine Rolle ([ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md)), deshalb kommt es nur, wenn am Ende Zeit bleibt.
 
 Jede Messung speichert zusätzlich den **Netzwerk-Kontext** (Gateway-IP, Interface). So lässt sich ein Netzwechsel (anderes WLAN, VPN an) von einer echten Störung unterscheiden.
 
@@ -98,7 +99,7 @@ flowchart LR
 **Kernideen**
 1. **Messungen sind austauschbare Plugins** mit gemeinsamer Schnittstelle. Wichtig für das Labor: Dieselben Messungen laufen gegen das echte Netz oder gegen die Container, nur die Ziele kommen aus der Konfiguration.
 2. **Erst Regeln, dann KI.** Die Erkennung „da stimmt was nicht“ ist simple Statistik ohne KI. Claude wird nur gefragt, *warum*. Das ist günstig, testbar und nachvollziehbar.
-3. **Ein Werkzeugsatz, zwei Nutzer.** Agent und MCP-Server rufen dieselben Python-Funktionen auf (z. B. `get_recent_measurements`, `get_incident`, `ping_now`, `dns_lookup_now`).
+3. **Ein Werkzeugsatz, drei Nutzer.** Agent, MCP-Server und Weboberfläche rufen dieselben Python-Funktionen im Paket `tools/` auf (z. B. `get_measurements`, `get_incident`, `ping_now`, `dns_lookup_now`), siehe [ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md).
 4. **Diagnose als strukturierte Antwort:** betroffene Schicht, Ursache, Belege (Messwerte), Sicherheit, Empfehlung. Nur so kann man KI und Regeln automatisch vergleichen.
 5. **Leicht änderbar (Grundregel).** Kleine Module mit klaren Schnittstellen, keine fest verdrahteten Werte (Ziele, Intervalle, Schwellwerte, Modell kommen aus der Konfiguration), Datenbankschema mit Versionsnummer und Migrationen. Wer eine Messung, eine Regel oder ein Werkzeug ändern will, soll nur eine Stelle anfassen müssen.
 6. **Kein Code ohne Doku.** Jedes Modul hat einen Docstring (wofür ist es da?), jede öffentliche Funktion einen Docstring mit Parametern und Rückgabe, und jede Komponente eine kurze Seite unter `docs/`.
@@ -116,10 +117,11 @@ flowchart LR
 ```
 
 - Jedes **Szenario** hat eine erwartete Ursache (Ground Truth), z. B. „Verlust im Heimnetz“, „hohe Latenz beim Provider“, „DNS antwortet nicht“, „DNS langsam“, „alles normal“.
-- Pro Szenario laufen RootPing-Messungen ein paar Minuten, dann diagnostizieren **Regel-Baseline** und **Claude-Agent** denselben Vorfall.
-- **Kennzahlen:** richtige Schicht (Trefferquote, Konfusionsmatrix), Fehlalarme im Normalbetrieb, Kosten und Dauer pro Diagnose.
+- Pro Szenario laufen RootPing-Messungen ein paar Minuten und landen in einer eigenen Datenbank. Danach diagnostizieren **Regel-Baseline** und **Claude-Agent** dieselben gespeicherten Vorfälle, der Agent mit mehreren Modellen und Wiederholungen.
+- **Kennzahlen:** richtige Schicht (Trefferquote, Konfusionsmatrix), Überdiagnosen, Fehlalarme im Normalbetrieb, Kosten und Dauer pro Diagnose.
+- **Vorab festgelegt:** Bewertung, Wiederholungen und eingefrorene Stände von Regeln und Prompt stehen in [auswertung.md](auswertung.md), bevor es Ergebnisse gibt.
 
-**Ehrliche Erwartung:** Bei sauberen Einzelfehlern wird die Regel-Baseline wahrscheinlich genauso gut sein, und das ist ein legitimes Ergebnis. Spannend wird es bei **kombinierten, kurzen oder mehrdeutigen Störungen** (z. B. leichter Verlust plus langsamer DNS, oder Störung nur alle 30 s). Dort soll die Auswertung zeigen, ob die KI echten Mehrwert bringt.
+**Ehrliche Erwartung:** Bei sauberen Einzelfehlern wird die Regel-Baseline wahrscheinlich genauso gut sein, und das ist ein legitimes Ergebnis. Spannend wird es bei **kombinierten, kurzen oder mehrdeutigen Störungen** (z. B. leichter Verlust plus langsamer DNS, Störung nur alle 30 s, ein Router, der Pings an sich selbst langsam beantwortet). Dort soll die Auswertung zeigen, ob die KI echten Mehrwert bringt. Die Szenarien sind nach Häufigkeit im Alltag gewählt, nicht danach, wer sie besser löst ([diagnose.md](diagnose.md#warum-die-szenarien-11-bis-14-ergänzt-02122026)).
 
 ---
 
@@ -149,17 +151,28 @@ flowchart LR
 | 0 | Theorie | Datenmodell, Probe-Schnittstelle, Entscheidungsbaum mit Szenarien, ADRs |
 | 1 | Erste Messwerte | Gerüst + CI (Windows + Linux), Ping-Spike auf Windows, drei Messungen, SQLite, `rootping run` |
 | 2 | Erkennen und Regeln | Vorfallerkennung, Regel-Baseline, `rootping status` und `analyze`, Szenarien als Simulation |
-| 3 | Störungslabor | Docker-Topologie, Szenarien mit netem, RootPing läuft im Labor, Regeln gegen echte netem-Störungen |
-| 4 | KI-Diagnose | Claude-Agent mit Werkzeugen und Limits, Traceroute auf Anfrage, MCP-Server |
-| 5 | Beweisen | Auswertung (Tabelle + Konfusionsmatrix), README mit Demo, Puffer |
+| 3 | Oberfläche | Lese-Werkzeuge in `tools/` ([ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md)), darauf eine lokale Weboberfläche, nur lesend: Übersicht, Verlauf mit Schwellen und Störungen, Störungen mit Regel-Diagnose, Netz und Geräte ([architektur.md](architektur.md#geplant-oberfläche-agent-und-mcp)). Spalte „Agent“ und Seite „Auswertung“ bleiben leer, bis es Daten dafür gibt |
+| 4 | Störungslabor | **Zuerst ein Spike (½ Tag):** netem in Docker unter Windows (WSL2); klappt das nicht, läuft das Labor in GitHub Actions auf Ubuntu. Danach Docker-Topologie, 14 Szenarien mit netem, ein Lauf = eine Datenbank, Regeln gegen echte netem-Störungen, Stand `baseline-v1` einfrieren |
+| 5 | KI-Diagnose | In dieser Reihenfolge: Agent-Schleife mit Limits über die Werkzeuge aus `tools/`, dazu die Live-Werkzeuge, `rootping diagnose --agent`, Stand `agent-v1` einfrieren, Auswertungslauf |
+| 6 | Beweisen | Auswertung (Tabelle + Konfusionsmatrix pro Szenario), Agent-Diagnosen und Auswertung in der Oberfläche, MCP-Server über `tools/`, README mit Demo. Traceroute nur, wenn Zeit bleibt |
 
 **Stand Sprint 1 (27.11.2026):** Gerüst, CI (Windows + Linux × Python 3.14 + 3.15), alle drei Messungen, SQLite und `rootping run` sind umgesetzt (PR #3), dazu `rootping check` für den Windows-Test ohne Admin. Dieser Test lief am 27.11.2026 auf einem Windows-Rechner ohne Adminrechte erfolgreich ([ping.md](ping.md#test-ohne-adminrechte)). Überblick über den Code: [architektur.md](architektur.md).
 
-**Windows kostet etwa 4–6 Stunden extra**, vor allem in Sprint 1 (zweites CI-System, Gateway-Erkennung, Ping-Spike). Deshalb wandert `rootping status` in Sprint 2, und der Puffer in Sprint 5 wird kleiner.
+**Windows kostet etwa 4–6 Stunden extra**, vor allem in Sprint 1 (zweites CI-System, Gateway-Erkennung, Ping-Spike). Deshalb wandert `rootping status` in Sprint 2, und der Puffer im letzten Sprint wird kleiner.
 
 **Stand Sprint 2 (29.11.2026):** Reihenfolge getauscht (29.11.): Erkennen und Regeln kamen vor das Labor. Umgesetzt sind Auffälligkeit, Störungserkennung, Regel-Baseline, `rootping status` und `rootping analyze` sowie alle 10 Szenarien als Simulation ([erkennung.md](erkennung.md), [ADR-013](adr/013-auswertung-aus-der-datenbank.md)).
 
-**Warum die Reihenfolge getauscht wurde:** Ursprünglich kam das Labor zuerst, weil es das größte technische Risiko ist. Mit der Erkennung zuerst kann RootPing aber schon jetzt im Alltag echte Störungen festhalten, und die Regeln lassen sich an echten Daten einstellen (`rootping analyze`). Das Labor in Sprint 3 prüft dann fertige Regeln gegen echte netem-Störungen, statt auf sie zu warten. Das Risiko bleibt: Hakt das Labor, fehlt die Zeit am Ende. Gegenmaßnahme: Die Szenarien sind schon als Simulation da (`tests/labsim.py`), sodass die Auswertung notfalls auf Simulation plus echten Daten beruht.
+**Warum die Reihenfolge getauscht wurde:** Ursprünglich kam das Labor zuerst, weil es das größte technische Risiko ist. Mit der Erkennung zuerst kann RootPing aber schon jetzt im Alltag echte Störungen festhalten, und die Regeln lassen sich an echten Daten einstellen (`rootping analyze`). Das Labor (nach der Umplanung vom 02.12.2026 in Sprint 4) prüft dann fertige Regeln gegen echte netem-Störungen, statt auf sie zu warten. Das Risiko bleibt: Hakt das Labor, fehlt die Zeit am Ende. Gegenmaßnahme: Die Szenarien sind schon als Simulation da (`tests/labsim.py`), sodass die Auswertung notfalls auf Simulation plus echten Daten beruht.
+
+**Anpassung nach Sprint 2 (02.12.2026):**
+- **Szenarien 11 bis 14** ergänzt: Alltagsfälle, die nicht nur aus sauberen Einzelfehlern bestehen ([diagnose.md](diagnose.md#warum-die-szenarien-11-bis-14-ergänzt-02122026)).
+- **Bewertung vorab festgelegt** ([auswertung.md](auswertung.md)).
+- **Agent in der Auswertung nur mit lesenden Werkzeugen**, gemeinsames Paket `tools/` ([ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md)).
+- **Neuer Sprint 3: Weboberfläche, vorgezogen.** Sie zeigt alles, was die CLI zeigt, übersichtlich an einer Stelle und macht das Projekt früh vorführbar. Messungen, Störungen und Regel-Diagnosen gibt es schon, die KI kommt später dazu. Labor, KI-Diagnose und Auswertung rücken je einen Sprint nach hinten (jetzt 4, 5 und 6).
+- **Die Oberfläche baut die Lese-Werkzeuge in `tools/`**, die Agent und MCP-Server später mitbenutzen. Damit ist Sprint 3 keine Nebenstrecke: Die Werkzeugschicht entsteht ohnehin, nur früher.
+- **KI-Sprint entlastet:** Der MCP-Server wandert in den letzten Sprint, Traceroute wird optional. Ohne Auswertung fehlt das Herzstück, ohne Traceroute fehlt wenig.
+- **Das Labor beginnt mit einem Spike** für netem unter Windows, mit GitHub Actions als Ausweg.
+- **Preis der Umplanung:** Das Labor, das größte technische Risiko, rückt nach hinten. Gegenmaßnahmen: Spike am ersten Labor-Tag, Szenarien schon als Simulation, Puffer im letzten Sprint.
 
 ---
 
@@ -190,7 +203,8 @@ Klassischer Rahmen (dieser Plan, Meilensteine, Risiken, ADRs) plus **Kanban mit 
 | Systembefehle liefern je nach Sprache andere Ausgaben (deutsches vs. englisches Windows) | Wo möglich Bibliotheken oder strukturierte Ausgaben (PowerShell-Objekte) statt Text parsen |
 | Traceroute wird falsch gedeutet (Router antworten absichtlich langsam) | Verlust an Zwischen-Hops zählt nur, wenn er bis zum Ziel anhält; Regel steht im Agent-Prompt |
 | Traceroute-Ausgabe unterscheidet sich je System und Sprache | Nur IPs und Zeiten lesen (`-d`/`-n`), Tests mit deutschen und englischen Beispielausgaben |
-| Labor mit netem funktioniert nicht wie gedacht (Rechte, Docker-Netzwerke) | Gleich zu Beginn von Sprint 3; Container mit `NET_ADMIN`; notfalls nur ein Container mit netem auf dem eigenen Interface; Szenarien gibt es schon als Simulation |
+| Labor mit netem funktioniert nicht wie gedacht (Rechte, Docker-Netzwerke, WSL2-Kernel unter Windows) | Spike am ersten Tag von Sprint 4; Container mit `NET_ADMIN`; Ausweg: Labor läuft in GitHub Actions auf Ubuntu (netem verfügbar, Lauf zugleich als Nachweis); notfalls nur ein Container mit netem auf dem eigenen Interface; Szenarien gibt es schon als Simulation |
+| Auswertung wird unbewusst auf das Ergebnis zugeschnitten | Bewertung, Szenarien und erwartete Schichten vorab festgelegt; Regeln und Prompt vor den Laborläufen eingefroren ([auswertung.md](auswertung.md)) |
 | Messungen laufen nur gegen das echte Netz | Ziele immer aus der Konfiguration, nie fest im Code (Probe-Schnittstelle) |
 | Fehlalarme durch Laptop-Ruhezustand | Zeitsprünge erkennen, als „Messlücke“ markieren statt als Störung |
 | Fehlalarme durch Netz- oder VPN-Wechsel | Netzwerk-Kontext pro Messung speichern; Wechsel ist ein eigenes Ereignis |

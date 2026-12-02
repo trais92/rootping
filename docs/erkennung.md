@@ -23,7 +23,7 @@ flowchart LR
 | Diagnose | `rules.py` | Welche **Schicht** ist schuld? | reine Funktion |
 | Motor | `engine.py` | Liest aus der Datenbank, verbindet die drei, schreibt Ergebnisse | einziges Modul mit Datenbank |
 
-Die drei fachlichen Schritte kennen keine Datenbank und kein Netzwerk. Deshalb sind sie mit wenigen Zeilen Testcode prüfbar, und der Agent in Sprint 4 kann dieselben Bausteine benutzen.
+Die drei fachlichen Schritte kennen keine Datenbank und kein Netzwerk. Deshalb sind sie mit wenigen Zeilen Testcode prüfbar, und der Agent in Sprint 5 kann dieselben Bausteine benutzen.
 
 ## Stufe 1: Auffälligkeit
 
@@ -252,7 +252,7 @@ Typischer Ablauf zum Einstellen der Schwellen:
 
 ## Ergebnis im simulierten Labor
 
-Bis das echte Labor (Docker + netem) in Sprint 3 steht, simuliert `tests/labsim.py` die Labor-Topologie auf Ebene einzelner Echos: netem-artige Verzögerung, Schwankung und Verlust pro Abschnitt (`lan`, `wan`, Ziel, DNS-Dienst), Zusammenfassung mit derselben `summarize()` wie im echten Dienst, Speicherreihenfolge wie im echten Dienst. Jeder Lauf: 2 min normal, 3 min Störung, 2 min normal.
+Bis das echte Labor (Docker + netem) in Sprint 4 steht, simuliert `tests/labsim.py` die Labor-Topologie auf Ebene einzelner Echos: netem-artige Verzögerung, Schwankung und Verlust pro Abschnitt (`lan`, `wan`, Ziel, DNS-Dienst), Zusammenfassung mit derselben `summarize()` wie im echten Dienst, Speicherreihenfolge wie im echten Dienst. Jeder Lauf: 2 min normal, 3 min Störung, 2 min normal.
 
 Ergebnis mit Standardeinstellungen, **20 Zufalls-Startwerte pro Szenario**:
 
@@ -275,7 +275,7 @@ Ergebnis mit Standardeinstellungen, **20 Zufalls-Startwerte pro Szenario**:
 
 - Bei **sauberen Einzelfehlern** sind die Regeln in der Simulation fehlerfrei. Das war zu erwarten ([projektplan.md](projektplan.md), „Ehrliche Erwartung“).
 - **Szenario 9** zeigt die gewollte Schwäche: Die zweite Ursache fehlt immer, und bei leichtem Provider-Verlust gewinnt oft der deutlichere DNS-Fehler oder ein Ziel wirkt zufällig allein betroffen. Genau hier soll der Agent zeigen, ob er mehr kann.
-- **Grenze der Simulation:** Das simulierte Normal hat keinen Verlust und kaum Schwankung. Ein echtes WLAN hat beides. Die Fehlalarm-Quote gilt also nur für die Simulation. Wie die Schwellen im echten Netz wirken, zeigt `rootping analyze` mit echten Daten; das echte Labor folgt in Sprint 3.
+- **Grenze der Simulation:** Das simulierte Normal hat keinen Verlust und kaum Schwankung. Ein echtes WLAN hat beides. Die Fehlalarm-Quote gilt also nur für die Simulation. Wie die Schwellen im echten Netz wirken, zeigt `rootping analyze` mit echten Daten; das echte Labor folgt in Sprint 4.
 
 Die Tests (`tests/test_lab_scenarios.py`) prüfen jedes Szenario mit 3 Startwerten.
 
