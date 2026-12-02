@@ -52,7 +52,7 @@ def test_router_problem_wins_even_if_everything_else_is_bad() -> None:
     rows += series(lambda t: dns(ROUTER, t=t, error="timeout"), every=30)
     result = diagnose(rows, THRESHOLDS, RULES, detected_ts=DETECTED, gateway=ROUTER)
     assert result.layer is Layer.HEIMNETZ
-    assert "Router" in result.cause
+    assert "router" in result.cause
     assert result.recommendation == RECOMMENDATIONS[Layer.HEIMNETZ]
     assert result.confidence == 1.0
 
@@ -72,8 +72,8 @@ def test_all_internet_targets_bad_means_provider() -> None:
     rows += series(lambda t: ping("9.9.9.9", t=t, avg=95))
     result = diagnose(rows, THRESHOLDS, RULES, detected_ts=DETECTED, gateway=ROUTER)
     assert result.layer is Layer.PROVIDER
-    assert result.cause.startswith("Alle Internet-Ziele sind gestört")
-    assert "beim Anschluss oder Provider" in result.cause
+    assert result.cause.startswith("All internet targets are disturbed")
+    assert "at your internet line or provider" in result.cause
 
 
 def test_provider_with_vpn_names_the_vpn() -> None:
@@ -92,7 +92,7 @@ def test_one_target_bad_others_clean_means_ziel() -> None:
     rows += series(lambda t: ping("9.9.9.9", t=t, loss=30))
     result = diagnose(rows, THRESHOLDS, RULES, detected_ts=DETECTED, gateway=ROUTER)
     assert result.layer is Layer.ZIEL
-    assert result.cause.startswith("Nur 9.9.9.9 ist gestört")
+    assert result.cause.startswith("Only 9.9.9.9 is disturbed")
 
 
 def test_other_target_partly_affected_means_provider_not_ziel() -> None:
@@ -102,7 +102,7 @@ def test_other_target_partly_affected_means_provider_not_ziel() -> None:
     rows += series(lambda t: ping("9.9.9.9", t=t, loss=30))
     result = diagnose(rows, THRESHOLDS, RULES, detected_ts=DETECTED, gateway=ROUTER)
     assert result.layer is Layer.PROVIDER
-    assert "mitbetroffen" in result.cause
+    assert "affected too" in result.cause
 
 
 def test_single_internet_target_bad_is_provider() -> None:
@@ -116,7 +116,7 @@ def test_only_router_dns_bad() -> None:
     rows += series(lambda t: dns("1.1.1.1", t=t), every=30)
     result = diagnose(rows, THRESHOLDS, RULES, detected_ts=DETECTED, gateway=ROUTER)
     assert result.layer is Layer.DNS
-    assert result.cause.startswith("Der DNS des Routers ist")
+    assert result.cause.startswith("The router's DNS is")
 
 
 def test_all_dns_servers_bad() -> None:
@@ -125,15 +125,15 @@ def test_all_dns_servers_bad() -> None:
     rows += series(lambda t: dns("1.1.1.1", t=t, error="servfail"), every=30)
     result = diagnose(rows, THRESHOLDS, RULES, detected_ts=DETECTED, gateway=ROUTER)
     assert result.layer is Layer.DNS
-    assert result.cause.startswith("Alle DNS-Server sind")
-    assert "Fehler timeout ×4" in result.cause
+    assert result.cause.startswith("All DNS servers are")
+    assert any("error timeout ×4" in e["note"] for e in result.evidence)
 
 
 def test_single_public_dns_bad() -> None:
     rows = healthy(dns_ok=False)
     rows += series(lambda t: dns(ROUTER, t=t), every=30)
     rows += series(lambda t: dns("1.1.1.1", t=t, error="timeout"), every=30)
-    assert run(rows).cause.startswith("Ein DNS-Server ist")  # pyright: ignore[reportAttributeAccessIssue]
+    assert run(rows).cause.startswith("One DNS server is")  # pyright: ignore[reportAttributeAccessIssue]
 
 
 def test_short_blip_already_over_is_keine_stoerung() -> None:
@@ -163,7 +163,7 @@ def test_rules_never_name_a_second_cause() -> None:
     rows += series(lambda t: dns("1.1.1.1", t=t, latency=300), every=30)
     result = diagnose(rows, THRESHOLDS, RULES, detected_ts=DETECTED, gateway=ROUTER)
     assert result.layer is Layer.PROVIDER
-    assert "DNS" not in result.cause.split("(")[0]
+    assert "DNS" not in result.cause
 
 
 def test_evidence_lists_every_stream_and_the_worst_rounds() -> None:
@@ -175,7 +175,7 @@ def test_evidence_lists_every_stream_and_the_worst_rounds() -> None:
     single = [e for e in result.evidence if e["measurement_id"] is not None]
     assert len(overview) == 5  # Router, 2 Internet-Ziele, 2 DNS-Server
     assert len(single) == RULES.max_evidence
-    assert "Verlust 55 %" in single[0]["note"]  # die schlimmste Runde zuerst
+    assert "loss 55 %" in single[0]["note"]  # die schlimmste Runde zuerst
 
 
 def test_unknown_rounds_are_left_out() -> None:
