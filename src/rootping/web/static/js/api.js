@@ -25,8 +25,8 @@ export async function get(path, params = {}) {
   }
   const url = `/api/${path}${query.toString() ? `?${query}` : ""}`;
   const response = await fetch(url, { headers: { Accept: "application/json" } });
-  const data = await response.json().catch(() => ({ error: `Antwort ${response.status}` }));
-  if (!response.ok) throw new ApiError(response.status, data.error || `Fehler ${response.status}`);
+  const data = await response.json().catch(() => ({ error: `response ${response.status}` }));
+  if (!response.ok) throw new ApiError(response.status, data.error || `error ${response.status}`);
   return data;
 }
 

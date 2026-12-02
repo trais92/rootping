@@ -410,3 +410,8 @@ td .why { color: var(--bad); }
 .sl-axis span { position: absolute; font-size: 11px; color: var(--ink-3); white-space: nowrap; transform: translateX(-50%); }
 .sl-axis span:first-child { transform: none; }
 .sl-axis span:last-child { transform: none; }
+
+/* Symbol-Abzeichen (✓ ▲ ? ● = ≠): quadratisch, Bedeutung im Tooltip und in der Legende. */
+.badge.icon { justify-content: center; min-width: 22px; padding: 1px 0; font-weight: 700; cursor: help; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0 0; }
+.legend span { display: inline-flex; align-items: center; gap: 4px; }

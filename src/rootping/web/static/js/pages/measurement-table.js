@@ -1,7 +1,7 @@
-// Tabelle einzelner Messrunden (Seite "Messrunden" und Detail einer Störung).
+// Tabelle einzelner Messrunden (Seite "Rounds" und Detail einer Störung).
 
 import { h, table } from "../dom.js";
-import { PROBES, assessmentBadge, label, ms, pct, time } from "../format.js";
+import { PROBES, assessmentBadge, label, ms, pct, time, violationText } from "../format.js";
 import { link } from "../state.js";
 
 /**
@@ -12,7 +12,7 @@ import { link } from "../state.js";
  */
 export function measurementTable(items, options = {}) {
   const rows = items.map((m) => {
-    const why = m.violations.map((v) => v.text).join(", ");
+    const why = m.violations.map(violationText).join(", ");
     const classes = [m.assessment === "anomalous" ? "anomalous" : "", m.id === options.highlight ? "highlight" : ""]
       .filter(Boolean).join(" ");
     return h("tr", { id: `m${m.id}`, class: classes || null },
@@ -26,12 +26,12 @@ export function measurementTable(items, options = {}) {
       h("td.num", null, ms(m.jitter_ms)),
       h("td.mono", null, m.error || ""),
       h("td", null, why ? h("span.why", null, why) : ""),
-      h("td.num.mono", null, m.context_id === null ? "–" : h("a", { href: link("netz", { context: m.context_id }) }, `#${m.context_id}`)),
+      h("td.num.mono", null, m.context_id === null ? "–" : h("a", { href: link("network", { context: m.context_id }) }, `#${m.context_id}`)),
       h("td.num.mono.muted", null, m.id));
   });
   return table(
-    ["Zeit", "Messart", "Ziel", "Zustand", { label: "ø", num: true }, { label: "max", num: true },
-      { label: "Verlust", num: true }, { label: "Jitter", num: true }, "Fehler", "Warum auffällig",
-      { label: "Netz", num: true }, { label: "Runde", num: true }],
-    rows, options.empty || "Keine Runden in diesem Zeitraum.");
+    ["Time", "Probe", "Target", "", { label: "avg", num: true }, { label: "max", num: true },
+      { label: "Loss", num: true }, { label: "Jitter", num: true }, "Error", "Why anomalous",
+      { label: "Net", num: true }, { label: "Round", num: true }],
+    rows, options.empty || "No rounds in this time range.");
 }

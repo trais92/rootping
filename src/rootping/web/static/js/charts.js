@@ -9,7 +9,7 @@
 // Ziehen mit der Maus wählt einen Zeitraum (onZoom), alle Diagramme einer
 // Seite teilen sich das Fadenkreuz (gleicher syncKey).
 
-import { num } from "./format.js";
+import { num, time } from "./format.js";
 
 /* global uPlot */
 
@@ -143,14 +143,14 @@ function drawThresholds(u, thresholds, unit) {
 const two = (n) => String(n).padStart(2, "0");
 
 /**
- * Beschriftung der Zeitachse auf Deutsch: Uhrzeit, bei Tageswechsel mit Datum.
+ * Beschriftung der Zeitachse (24 h): Uhrzeit, bei Tageswechsel mit Datum ("02 Dec").
  * uPlot übergibt die Tick-Positionen (Unix-Sekunden) und den Abstand dazwischen.
  */
 function timeTicks(u, splits, axisIdx, space, incr) {
   let lastDay = null;
   return splits.map((v) => {
     const d = new Date(v * 1000);
-    const day = `${two(d.getDate())}.${two(d.getMonth() + 1)}.`;
+    const day = `${two(d.getDate())} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()]}`;
     const clock = incr < 60 ? `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`
       : `${two(d.getHours())}:${two(d.getMinutes())}`;
     const text = incr >= 86400 ? day : lastDay === day ? clock : `${clock}\n${day}`;
@@ -218,7 +218,7 @@ export function timeChart(el, o) {
       },
     ],
     series: [
-      { label: "Zeit", value: (u, v) => (v ? new Date(v * 1000).toLocaleString("de-DE") : "–") },
+      { label: "Time", value: (u, v) => (v ? time(new Date(v * 1000).toISOString()) : "–") },
       ...o.series.map((s) => {
         const color = cssVar(s.colorVar);
         return {
@@ -260,10 +260,10 @@ export function timeChart(el, o) {
 
 /** Kurzzeichen für Ereignisse im Diagramm. */
 export const EVENT_SHORT = {
-  gap: "Lücke",
-  network_change: "Netz",
-  service_start: "Start",
-  service_stop: "Stopp",
+  gap: "gap",
+  network_change: "network",
+  service_start: "start",
+  service_stop: "stop",
 };
 
 /** Wandelt Störungen und Ereignisse der API in Bänder und Marken (Unix-Sekunden). */
