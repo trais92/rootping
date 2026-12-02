@@ -3,7 +3,7 @@
   RootPing-Weboberfläche: eine einzige Seite. Die Inhalte baut js/app.js aus
   den Daten von /api/... (nur lesend). Aufbau: docs/weboberflaeche.md
 -->
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -20,16 +20,16 @@
       <a class="brand" href="#/">Root<span>Ping</span></a>
       <div class="device" id="device"></div>
       <div class="spacer"></div>
-      <div class="live" id="live"><span class="dot"></span><span>lädt …</span></div>
+      <div class="live" id="live"><span class="dot"></span><span>loading …</span></div>
       <div class="controls">
-        <div class="segmented" id="ranges" role="group" aria-label="Zeitraum"></div>
-        <button id="refresh" type="button" title="Automatisch aktualisieren">Live</button>
-        <button id="notify" type="button" title="Bei neuen Störungen eine Browser-Meldung zeigen">Melden</button>
-        <button id="theme" type="button" title="Hell/Dunkel umschalten">Hell/Dunkel</button>
+        <div class="segmented" id="ranges" role="group" aria-label="Time range"></div>
+        <button id="refresh" type="button" title="Refresh automatically">Live</button>
+        <button id="notify" type="button" title="Show a browser notification for new incidents">Notify</button>
+        <button id="theme" type="button" title="Switch light/dark">Light/Dark</button>
       </div>
     </header>
-    <nav class="sidebar" id="nav" aria-label="Seiten"></nav>
-    <main id="view"><p class="loading">lädt …</p></main>
+    <nav class="sidebar" id="nav" aria-label="Pages"></nav>
+    <main id="view"><p class="loading">loading …</p></main>
   </div>
   <script src="/static/vendor/uPlot.iife.min.js"></script>
   <script type="module" src="/static/js/app.js"></script>

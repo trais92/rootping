@@ -1,9 +1,9 @@
-// Seite "Messrunden": jede gespeicherte Runde einzeln, mit Filtern und Blättern.
+// Seite "Rounds": jede gespeicherte Runde einzeln, mit Filtern und Blättern.
 // Hierhin führen die Klicks aus Übersicht und Störungen ("die Werte dahinter").
 
 import * as api from "../api.js";
 import { h } from "../dom.js";
-import { PROBES, label, time } from "../format.js";
+import { PROBES, label, time, violationText } from "../format.js";
 import { current, range, update } from "../state.js";
 import { measurementTable } from "./measurement-table.js";
 
@@ -29,20 +29,20 @@ async function downloadCsv(filter, button) {
     for (let offset = 0; offset < CSV_MAX; offset += 1000) {
       const page = await api.measurements({ ...filter, limit: 1000, offset });
       for (const m of page.items) {
-        rows.push(CSV_COLUMNS.map((c) => csvField(c === "violations" ? m.violations.map((v) => v.text).join(", ") : m[c])).join(";"));
+        rows.push(CSV_COLUMNS.map((c) => csvField(c === "violations" ? m.violations.map(violationText).join(", ") : m[c])).join(";"));
       }
-      button.textContent = `lädt … ${rows.length - 1}`;
+      button.textContent = `loading … ${rows.length - 1}`;
       if (offset + 1000 >= page.total) break;
     }
     const blob = new Blob([`\ufeff${rows.join("\r\n")}\r\n`], { type: "text/csv;charset=utf-8" });
-    const a = h("a", { href: URL.createObjectURL(blob), download: `rootping-messrunden-${new Date().toISOString().slice(0, 19).replaceAll(":", "-")}.csv` });
+    const a = h("a", { href: URL.createObjectURL(blob), download: `rootping-rounds-${new Date().toISOString().slice(0, 19).replaceAll(":", "-")}.csv` });
     document.body.append(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   } finally {
     button.disabled = false;
-    button.textContent = "CSV herunterladen";
+    button.textContent = "Download CSV";
   }
 }
 
@@ -67,42 +67,42 @@ export async function render() {
 
   const root = h("div");
   root.append(h("div.page-head", null, h("div", null,
-    h("h1", null, "Messrunden"),
+    h("h1", null, "Rounds"),
     h("p.lead", null,
-      `${time(data.start)} bis ${time(data.end)}. Eine Zeile ist eine Runde: bei Ping 10 Echos (Mittel, Spitze, Verlust, Jitter), bei DNS eine Abfrage. `,
-      "„Auffällig“ ist mit den aktuellen Schwellen berechnet."))));
+      `${time(data.start)} to ${time(data.end)}. One row is one round: for ping 10 echoes (average, peak, loss, jitter), for DNS one query. `,
+      "The state is computed with the current thresholds."))));
 
   const streamValue = probe ? `${probe}|${target}` : "";
   root.append(h("div.filters", null,
-    h("label", null, "Messreihe", h("select", {
+    h("label", null, "Stream", h("select", {
       onchange: (e) => {
         const [p = "", t = ""] = e.target.value.split("|");
         update({ probe: p, target: t, offset: null });
       },
     },
-    h("option", { value: "" }, "alle"),
-    Object.keys(PROBES).map((p) => h("option", { value: `${p}|`, selected: streamValue === `${p}|` }, `${label(PROBES, p)} (alle Ziele)`)),
+    h("option", { value: "" }, "all"),
+    Object.keys(PROBES).map((p) => h("option", { value: `${p}|`, selected: streamValue === `${p}|` }, `${label(PROBES, p)} (all targets)`)),
     streams.map(([p, t]) => h("option", { value: `${p}|${t}`, selected: streamValue === `${p}|${t}` }, `${label(PROBES, p)} · ${t}`)))),
     h("label", null, h("input", {
       type: "checkbox", checked: anomalous, onchange: (e) => update({ anomalous: e.target.checked, offset: null }),
-    }), "nur auffällige"),
-    h("label", null, "pro Seite", h("select", { onchange: (e) => update({ limit: e.target.value, offset: null }) },
+    }), "anomalous only"),
+    h("label", null, "per page", h("select", { onchange: (e) => update({ limit: e.target.value, offset: null }) },
       SIZES.map((n) => h("option", { value: n, selected: n === limit }, String(n))))),
-    h("span.muted.small", null, `${data.total} passende Runden`),
+    h("span.muted.small", null, `${data.total} matching rounds`),
     h("button", {
       type: "button",
-      title: `alle passenden Runden als Tabelle (höchstens ${CSV_MAX}, Zeiten in UTC)`,
+      title: `all matching rounds as a table (at most ${CSV_MAX}, times in UTC; semicolon-separated, decimal comma)`,
       disabled: !data.total,
       onclick: (e) => downloadCsv(filter, e.currentTarget),
-    }, "CSV herunterladen"),
+    }, "Download CSV"),
   ));
 
   root.append(h("section.card", null, measurementTable(data.items, { highlight })));
   if (data.total > limit) {
     root.append(h("div.pager", null,
-      h("button", { type: "button", disabled: offset === 0, onclick: () => update({ offset: Math.max(0, offset - limit) }) }, "← Neuere"),
-      h("span", null, `${offset + 1}–${Math.min(offset + limit, data.total)} von ${data.total}`),
-      h("button", { type: "button", disabled: offset + limit >= data.total, onclick: () => update({ offset: offset + limit }) }, "Ältere →")));
+      h("button", { type: "button", disabled: offset === 0, onclick: () => update({ offset: Math.max(0, offset - limit) }) }, "← Newer"),
+      h("span", null, `${offset + 1}–${Math.min(offset + limit, data.total)} of ${data.total}`),
+      h("button", { type: "button", disabled: offset + limit >= data.total, onclick: () => update({ offset: offset + limit }) }, "Older →")));
   }
   return root;
 }

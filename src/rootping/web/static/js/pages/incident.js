@@ -1,14 +1,14 @@
-// Seite "Störung #N": Eckdaten, Verlauf im Diagnose-Fenster, Diagnosen der
+// Seite "Incident #N": Eckdaten, Verlauf im Diagnose-Fenster, Diagnosen der
 // Quellen nebeneinander (Regeln | KI-Agent) und die Runden dahinter.
 //
 // Belege einer Diagnose verweisen auf Runden (measurement_id); ein Klick
 // springt zur Runde in der Tabelle unten und hebt sie hervor.
 
 import * as api from "../api.js";
-import { card, h, kv } from "../dom.js";
+import { card, h, kv, table } from "../dom.js";
 import {
-  END_REASONS, EVENTS, LAYERS, RULES, SOURCES, duration, incidentBadge, label, layerBadge,
-  localizeTimes, num, stream, time, violationText,
+  END_REASONS, EVENTS, LAYERS, RULES, SOURCES, STATES, clock, duration, incidentBadge, label, layerBadge,
+  localizeTimes, ms, num, pct, share, stream, time, violationText,
 } from "../format.js";
 import { link, update } from "../state.js";
 import { measurementTable } from "./measurement-table.js";
@@ -16,7 +16,6 @@ import { contextList } from "./overview.js";
 import { seriesCharts } from "./series-charts.js";
 
 const MAX_ROWS = 1000;
-const STATES = { clean: "sauber", anomalous: "auffällig", unknown: "unbekannt" };
 
 /**
  * Zeitleiste des Diagnose-Fensters: eine Spur je Messreihe, jede Runde als Strich
@@ -37,9 +36,9 @@ function swimlanes(items, detail) {
   }
   const inc = detail.incident;
   const marks = [
-    ["Beginn", inc.start_ts],
-    ["erkannt", inc.trigger?.detected_ts],
-    ["Ende", inc.end_ts],
+    ["start", inc.start_ts],
+    ["detected", inc.trigger?.detected_ts],
+    ["end", inc.end_ts],
   ].filter(([, ts]) => ts && Date.parse(ts) >= t0 && Date.parse(ts) <= t1);
   const markEls = () => marks.map(([name, ts]) => h("div.sl-mark", { style: { left: pos(ts) }, title: `${name} ${time(ts)}` }));
   const rows = [...lanes.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, list]) => h("div.sl-row", null,
@@ -47,16 +46,121 @@ function swimlanes(items, detail) {
     h("div.sl-track", null, markEls(), list.map((m) => h(`a.sl-tick.${m.assessment}`, {
       href: "#",
       style: { left: pos(m.ts) },
-      title: `${time(m.ts)} · ${STATES[m.assessment] || m.assessment}${m.violations.length ? `: ${m.violations.map((v) => v.text).join(", ")}` : ""}`,
-      onclick: (ev) => { ev.preventDefault(); update({ highlight: m.id, alle: 1 }); },
+      title: `${time(m.ts)} · ${(STATES[m.assessment] ?? STATES.unknown)[1].split(":")[0]}${m.violations.length ? `: ${m.violations.map(violationText).join(", ")}` : ""}`,
+      onclick: (ev) => { ev.preventDefault(); update({ highlight: m.id, all: 1 }); },
     })))));
   const axis = h("div.sl-row.sl-axis", null, h("div.sl-label"), h("div.sl-track", null,
     h("span", { style: { left: "0" } }, time(detail.window_start)),
     h("span", { style: { right: "0" } }, time(detail.window_end))));
   const legend = marks.length
-    ? h("p.small.muted", { style: { margin: "4px 0 0" } }, `Gestrichelt: ${marks.map(([name, ts]) => `${name} ${time(ts).split(" ")[1]}`).join(" · ")}`)
+    ? h("p.small.muted", { style: { margin: "4px 0 0" } }, `Dashed: ${marks.map(([name, ts]) => `${name} ${clock(ts)}`).join(" · ")}`)
     : null;
   return h("div.swimlanes", null, rows, axis, legend);
+}
+
+/** Kernaussage je Ergebnis, groß über der Diagnose. */
+const HEADLINES = {
+  heimnetz: "Problem in your home network",
+  provider: "Problem at your provider or internet line",
+  ziel: "Problem at a single target",
+  dns: "DNS problem",
+  keine_stoerung: "No real fault, only a short blip",
+  unklar: "Cause unclear",
+};
+
+/** Die drei Ebenen von unten nach oben; die Regeln prüfen in dieser Reihenfolge. */
+const LEVELS = [
+  { key: "heimnetz", probe: "ping_gateway", name: "Router", hint: "your own network up to the router" },
+  { key: "internet", probe: "ping_internet", name: "Internet", hint: "behind the router: line, provider, targets" },
+  { key: "dns", probe: "dns_lookup", name: "DNS", hint: "name resolution (websites, game login)" },
+];
+
+/** Zu welcher Ebene ein Ergebnis gehört (provider und ziel liegen beide bei "Internet"). */
+const LEVEL_OF = { heimnetz: "heimnetz", provider: "internet", ziel: "internet", dns: "dns" };
+
+/**
+ * Fasst die Runden im Diagnose-Fenster je Messreihe zusammen, wie die Regeln:
+ * nur bewertbare Runden (ohne "unbekannt"), nur aus dem Netz der Störung.
+ */
+function summarize(items, contextId) {
+  const streams = new Map();
+  for (const m of items) {
+    if (m.assessment === "unknown" || (contextId && m.context_id !== contextId)) continue;
+    const key = `${m.probe}|${m.target}`;
+    if (!streams.has(key)) {
+      streams.set(key, { probe: m.probe, target: m.target, rounds: 0, anomalous: 0, avg: null, max: null, loss: null, jitter: null, errors: 0 });
+    }
+    const s = streams.get(key);
+    s.rounds += 1;
+    if (m.assessment === "anomalous") s.anomalous += 1;
+    const top = (a, b) => (b === null || b === undefined ? a : a === null ? b : Math.max(a, b));
+    s.avg = top(s.avg, m.latency_ms);
+    s.max = top(s.max, m.max_ms);
+    s.loss = top(s.loss, m.loss_pct);
+    s.jitter = top(s.jitter, m.jitter_ms);
+    if (m.error) s.errors += 1;
+  }
+  return [...streams.values()].sort((a, b) => LEVELS.findIndex((l) => l.probe === a.probe) - LEVELS.findIndex((l) => l.probe === b.probe) || a.target.localeCompare(b.target));
+}
+
+/** Zustand einer Messreihe nach den Grenzen aus [rules]: gestört, mitbetroffen oder sauber. */
+function streamState(s, rules) {
+  const share = s.rounds ? s.anomalous / s.rounds : 0;
+  if (share >= rules.layer_share) return ["bad", "▲", `disturbed: at least ${num(rules.layer_share * 100, 0)} % of rounds anomalous`];
+  if (share >= rules.clean_share) return ["warn", "~", `slightly affected: ${num(rules.clean_share * 100, 0)}–${num(rules.layer_share * 100, 0)} % of rounds anomalous`];
+  return ["ok", "✓", `clean: under ${num(rules.clean_share * 100, 0)} % of rounds anomalous`];
+}
+
+/**
+ * "What the measurements show": die Ebenen Router → Internet → DNS mit Symbol
+ * und darunter eine Tabelle je Messreihe. Gilt für alle Quellen gleich, weil sie
+ * dieselben Runden sehen.
+ */
+function measurementsView(streams, rules, diagnosedLayers) {
+  const rank = { ok: 0, warn: 1, bad: 2 };
+  const levels = LEVELS.map((level) => {
+    const list = streams.filter((s) => s.probe === level.probe);
+    let worst = null;
+    for (const s of list) {
+      const state = streamState(s, rules);
+      if (!worst || rank[state[0]] > rank[worst[0]]) worst = state;
+    }
+    const [kind, symbol, meaning] = worst ?? ["neutral", "–", "not measured"];
+    const bad = list.reduce((n, s) => n + s.anomalous, 0);
+    const total = list.reduce((n, s) => n + s.rounds, 0);
+    const named = diagnosedLayers.includes(level.key);
+    return h(`div.level${named ? ".named" : ""}`, { title: `${level.hint} · ${meaning}` },
+      h(`span.badge.icon.${kind}`, { "aria-label": meaning.split(":")[0] }, symbol),
+      h("div", null, h("strong", null, level.name), h("div.small.muted", null, total ? `${bad} of ${total} rounds anomalous` : "not measured")),
+      named ? h("span.small.level-tag", null, "cause") : null);
+  });
+  const path = h("div.levels", null, levels.flatMap((el, i) => (i ? [h("span.level-arrow", { "aria-hidden": "true" }, "→"), el] : [el])));
+
+  const rows = streams.map((s) => {
+    const [kind, symbol, meaning] = streamState(s, rules);
+    return h("tr", null,
+      h("td", null, h(`span.badge.icon.${kind}`, { title: meaning, "aria-label": meaning.split(":")[0] }, symbol)),
+      h("td", null, stream(s.probe, s.target)),
+      h("td.num", null, `${s.anomalous} / ${s.rounds}`),
+      h("td.num", null, share(s.anomalous, s.rounds)),
+      h("td.num", null, ms(s.avg)),
+      h("td.num", null, ms(s.max)),
+      h("td.num", null, pct(s.loss)),
+      h("td.num", null, ms(s.jitter)),
+      h("td.num", null, s.errors ? String(s.errors) : "–"));
+  });
+  return [
+    path,
+    table(["", "Stream", { label: "anomalous", num: true }, { label: "share", num: true },
+      { label: "worst avg", num: true }, { label: "worst max", num: true },
+      { label: "worst loss", num: true }, { label: "worst jitter", num: true }, { label: "errors", num: true }],
+    rows, "No rated rounds in the window."),
+    h("p.legend.small.muted", null,
+      h("span", null, h("span.badge.icon.bad", null, "▲"), ` disturbed (≥ ${num(rules.layer_share * 100, 0)} %)`),
+      h("span", null, h("span.badge.icon.warn", null, "~"), ` slightly affected (${num(rules.clean_share * 100, 0)}–${num(rules.layer_share * 100, 0)} %)`),
+      h("span", null, h("span.badge.icon.ok", null, "✓"), ` clean (< ${num(rules.clean_share * 100, 0)} %)`),
+      h("span", null, "The rules check from the bottom up: router first, then internet, then DNS. The first disturbed level is the cause.")),
+  ];
 }
 
 /** Karte einer Diagnose; ohne Diagnose ein Platzhalter, der sagt, was fehlt. */
@@ -64,34 +168,41 @@ function diagnosisCard(source, diagnosis) {
   const title = label(SOURCES, source);
   if (!diagnosis) {
     const text = source === "agent"
-      ? "Noch keine KI-Diagnose. Der KI-Agent ist noch nicht angebunden; seine Diagnosen erscheinen hier automatisch, sobald er in die Tabelle diagnoses schreibt (Quelle agent)."
-      : "Zu dieser Störung gibt es noch keine Diagnose dieser Quelle (z. B. weil die Störung gerade erst begonnen hat).";
+      ? "No AI diagnosis yet. The AI agent is not connected yet; its diagnoses appear here automatically as soon as it writes to the diagnoses table (source agent)."
+      : "No diagnosis from this source for this incident yet (e.g. because it has only just started).";
     return h("section.card.diagnosis.missing", null, h("h3", null, title), h("p.muted", null, text));
   }
   const d = diagnosis;
-  const evidence = d.evidence.map((e) => h("li", null,
+  const goTo = (id) => (ev) => { ev.preventDefault(); update({ highlight: id, all: 1 }); };
+  // Bei den Regeln stehen die Zahlen je Messreihe schon in der Tabelle oben; hier nur die schlimmsten Runden.
+  const notes = source === "rules" ? d.evidence.filter((e) => e.measurement_id) : d.evidence;
+  const evidence = notes.map((e) => h("li", null,
     localizeTimes(e.note),
-    e.measurement_id ? [" ", h("a", {
-      href: "#",
-      onclick: (ev) => { ev.preventDefault(); update({ highlight: e.measurement_id, alle: 1 }); },
-    }, `Runde #${e.measurement_id}`)] : null));
-  const meta = [`Dauer ${num(d.duration_ms, 0)} ms`, `erstellt ${time(d.created_ts)}`];
-  if (d.model) meta.push(`Modell ${d.model}`);
-  if (d.tokens_in !== null || d.tokens_out !== null) meta.push(`Tokens ${d.tokens_in ?? "?"} → ${d.tokens_out ?? "?"}`);
-  if (d.cost_usd !== null) meta.push(`Kosten ${num(d.cost_usd, 4)} $`);
+    e.measurement_id ? [" ", h("a", { href: "#", onclick: goTo(e.measurement_id) }, `round #${e.measurement_id}`)] : null));
+  const steps = String(d.recommendation || "").split("\n").map((t) => t.trim()).filter(Boolean);
+  const confidenceNote = source === "rules"
+    ? "Share of anomalous rounds in the stream that decided the cause. It shows how clear the signal was, not a probability."
+    : "As stated by the source.";
+  const meta = [`took ${num(d.duration_ms, 0)} ms`, `created ${time(d.created_ts)}`];
+  if (d.model) meta.push(`model ${d.model}`);
+  if (d.tokens_in !== null || d.tokens_out !== null) meta.push(`tokens ${d.tokens_in ?? "?"} → ${d.tokens_out ?? "?"}`);
+  if (d.cost_usd !== null) meta.push(`cost ${num(d.cost_usd, 4)} $`);
   return h("section.card.diagnosis", null,
     h("div.card-head", null, h("h3", { style: { margin: 0 } }, title), layerBadge(d.layer),
-      d.other_layers.length ? h("span.small.muted", null, `auch: ${d.other_layers.map((l) => label(LAYERS, l)).join(", ")}`) : null),
-    h("p.cause", null, d.cause),
-    kv([
-      ["Sicherheit", d.confidence === null ? "keine Angabe" : h("span", null,
+      d.other_layers.length ? h("span.small.muted", null, `also: ${d.other_layers.map((l) => label(LAYERS, l)).join(", ")}`) : null),
+    h("p.headline", null, HEADLINES[d.layer] ?? label(LAYERS, d.layer)),
+    h("p.cause-text", null, d.cause),
+    h("h3", null, "What to do"),
+    steps.length > 1 ? h("ol.steps", null, steps.map((t) => h("li", null, t))) : h("p", null, steps[0] || "–"),
+    h("h3", null, "Confidence"),
+    d.confidence === null
+      ? h("p.small.muted", null, "Not given: there is no single decisive stream.")
+      : h("div", null,
         h("span.meter", null, h("div", { style: { width: `${Math.round(d.confidence * 100)}%` } })),
-        `${num(d.confidence * 100, 0)} %`)],
-      ["Empfehlung", d.recommendation],
-    ]),
-    h("h3", { style: { marginTop: "12px" } }, "Belege"),
-    evidence.length ? h("ul.small", null, evidence) : h("p.muted.small", null, "keine"),
-    h("p.small.muted", { style: { marginBottom: 0 } }, meta.join(" · ")));
+        h("strong", null, ` ${num(d.confidence * 100, 0)} %`),
+        h("p.small.muted", { style: { margin: "4px 0 0" } }, confidenceNote)),
+    evidence.length ? [h("h3", null, source === "rules" ? "Worst rounds" : "Evidence"), h("ul.small.evidence", null, evidence)] : null,
+    h("p.small.muted", { style: { margin: "12px 0 0" } }, meta.join(" · ")));
 }
 
 export async function render(ctx) {
@@ -101,7 +212,7 @@ export async function render(ctx) {
   const inc = detail.incident;
   const windowRange = { start: detail.window_start, end: detail.window_end };
   const span = (Date.parse(detail.window_end) - Date.parse(detail.window_start)) / 1000;
-  const onlyAnomalous = params.get("alle") !== "1";
+  const onlyAnomalous = params.get("all") !== "1";
   const [chartData, rounds, all] = await Promise.all([
     api.series(windowRange, Math.min(2000, Math.max(50, Math.ceil(span / 10)))),
     api.measurements({ ...windowRange, anomalous: onlyAnomalous, limit: MAX_ROWS }),
@@ -110,29 +221,40 @@ export async function render(ctx) {
   const highlight = Number(params.get("highlight")) || null;
 
   const root = h("div");
-  root.append(h("p.small", null, h("a", { href: link("stoerungen") }, "← Alle Störungen")));
+  root.append(h("p.small", null, h("a", { href: link("incidents") }, "← All incidents")));
   root.append(h("div.page-head", null,
-    h("h1", null, `Störung #${inc.id}`), incidentBadge(inc)));
+    h("h1", null, `Incident #${inc.id}`), incidentBadge(inc)));
 
   const t = inc.trigger || {};
   root.append(h("div.grid.two", null,
-    card("Eckdaten", null, kv([
-      ["Beginn", time(inc.start_ts, { year: true })],
-      ["Ende", inc.end_ts ? time(inc.end_ts, { year: true }) : "läuft noch"],
-      ["Dauer", duration(inc.duration_s)],
-      ["Endgrund", inc.end_reason ? label(END_REASONS, inc.end_reason) : "–"],
-      ["Ausgelöst durch", t.probe ? stream(t.probe, t.target) : "–"],
-      ["Regel", label(RULES, t.rule)],
-      ["Erkannt", t.detected_ts ? time(t.detected_ts) : "–"],
-      ["Auslösende Werte", (t.violations || []).map(violationText).join(", ") || "–"],
-      ["Diagnose-Fenster", `${time(detail.window_start)} bis ${time(detail.window_end)}`],
+    card("Key facts", null, kv([
+      ["Start", time(inc.start_ts, { year: true })],
+      ["End", inc.end_ts ? time(inc.end_ts, { year: true }) : "ongoing"],
+      ["Duration", duration(inc.duration_s)],
+      ["End reason", inc.end_reason ? label(END_REASONS, inc.end_reason) : "–"],
+      ["Triggered by", t.probe ? stream(t.probe, t.target) : "–"],
+      ["Rule", label(RULES, t.rule)],
+      ["Detected", t.detected_ts ? time(t.detected_ts) : "–"],
+      ["Triggering values", (t.violations || []).map(violationText).join(", ") || "–"],
+      ["Diagnosis window", `${time(detail.window_start)} to ${time(detail.window_end)}`],
     ])),
-    card("Gerät und Netz", null, contextList(detail.context),
-      detail.events.length ? [h("h3", { style: { marginTop: "12px" } }, "Ereignisse im Fenster"),
+    card("Device & network", null, contextList(detail.context),
+      detail.events.length ? [h("h3", { style: { marginTop: "12px" } }, "Events in the window"),
         h("ul.small", null, detail.events.map((e) => h("li", null, `${time(e.ts)} ${label(EVENTS, e.type)}`)))] : null),
   ));
 
-  root.append(h("h2", { style: { margin: "6px 0 10px" } }, "Diagnosen"));
+  const rules = ctx.settings?.rules ?? { layer_share: 0.25, clean_share: 0.1 };
+  const latest = (source) => inc.diagnoses.filter((d) => d.source === source).pop();
+  const named = [...new Set(inc.diagnoses.map((d) => LEVEL_OF[d.layer]).filter(Boolean))];
+  // Dasselbe Fenster wie die Regeln: window_before_seconds vor dem Beginn bis window_after_seconds nach der Erkennung.
+  const from = Date.parse(inc.start_ts) - (rules.window_before_seconds ?? 30) * 1000;
+  const to = Date.parse(inc.trigger?.detected_ts ?? inc.start_ts) + (rules.window_after_seconds ?? 60) * 1000;
+  const ruleRounds = all.items.filter((m) => Date.parse(m.ts) >= from && Date.parse(m.ts) <= to);
+  root.append(card("What the measurements show",
+    `the rounds the rules looked at: ${clock(new Date(from).toISOString())} to ${clock(new Date(to).toISOString())} (${num(rules.window_before_seconds ?? 30, 0)} s before the start to ${num(rules.window_after_seconds ?? 60, 0)} s after detection)`,
+    measurementsView(summarize(ruleRounds, detail.context?.id ?? null), rules, latest("rules") ? [LEVEL_OF[latest("rules").layer]].filter(Boolean) : named)));
+
+  root.append(h("h2", { style: { margin: "6px 0 10px" } }, "Diagnoses"));
   const sources = ["rules", "agent"];
   for (const d of inc.diagnoses) if (!sources.includes(d.source)) sources.push(d.source);
   root.append(h("div.diagnoses", null, sources.map((source) => {
@@ -140,19 +262,19 @@ export async function render(ctx) {
     return diagnosisCard(source, found[found.length - 1]);
   })));
 
-  root.append(card("Zeitleiste", `jede Runde ein Strich, rot = auffällig${all.total > MAX_ROWS ? ` · die neuesten ${MAX_ROWS} von ${all.total} Runden` : ""} · Klick zeigt die Runde`,
-    all.items.length ? swimlanes(all.items, detail) : h("p.muted", null, "Keine Runden im Fenster.")));
+  root.append(card("Timeline", `one tick per round, red = anomalous${all.total > MAX_ROWS ? ` · newest ${MAX_ROWS} of ${all.total} rounds` : ""} · click shows the round`,
+    all.items.length ? swimlanes(all.items, detail) : h("p.muted", null, "No rounds in the window.")));
 
-  root.append(h("h2", { style: { margin: "6px 0 10px" } }, "Messwerte im Diagnose-Fenster"));
+  root.append(h("h2", { style: { margin: "6px 0 10px" } }, "Measurements in the diagnosis window"));
   root.append(h("div.grid.two", null,
     seriesCharts(chartData, { only: ["gateway", "internet", "loss", "dns", "failed"], height: 180, compact: true, syncKey: `incident-${id}` })));
 
-  root.append(card("Runden im Diagnose-Fenster",
-    `${rounds.total} ${onlyAnomalous ? "auffällige " : ""}Runden${rounds.total > MAX_ROWS ? `, die neuesten ${MAX_ROWS} gezeigt` : ""}`,
+  root.append(card("Rounds in the diagnosis window",
+    `${rounds.total} ${onlyAnomalous ? "anomalous " : ""}rounds${rounds.total > MAX_ROWS ? `, newest ${MAX_ROWS} shown` : ""}`,
     h("div.filters", null, h("label", null,
-      h("input", { type: "checkbox", checked: !onlyAnomalous, onchange: (e) => update({ alle: e.target.checked ? 1 : null }) }),
-      "auch unauffällige Runden zeigen")),
-    measurementTable(rounds.items, { highlight, empty: "Keine auffälligen Runden im Fenster." })));
+      h("input", { type: "checkbox", checked: !onlyAnomalous, onchange: (e) => update({ all: e.target.checked ? 1 : null }) }),
+      "also show clean rounds")),
+    measurementTable(rounds.items, { highlight, empty: "No anomalous rounds in the window." })));
 
   if (highlight) {
     requestAnimationFrame(() => document.getElementById(`m${highlight}`)?.scrollIntoView({ block: "center" }));

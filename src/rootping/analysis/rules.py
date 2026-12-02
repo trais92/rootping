@@ -26,6 +26,10 @@ Das ist die gewollte Schwäche, an der sich der Agent messen lassen soll.
 
 Eine neue Probe braucht einen Eintrag in :data:`PROBE_LAYERS` und
 :data:`PROBE_LABELS`; ohne Eintrag wird sie in der Diagnose nicht berücksichtigt.
+
+Die gespeicherten Texte (Ursache, Empfehlung, Belege) sind **englisch**, wie die
+Weboberfläche. Die Ursache ist kurz und ohne Zahlen; die Zahlen stehen in den
+Belegen. Die Empfehlung besteht aus Schritten, getrennt durch Zeilenumbrüche.
 """
 
 from collections import Counter
@@ -36,7 +40,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from rootping.analysis.anomaly import METRIC_LABELS, ThresholdsSettings, assess, describe, number
+from rootping.analysis.anomaly import ThresholdsSettings, assess, number
 from rootping.analysis.model import Assessment, Layer, Measurement, Violation
 from rootping.timeutil import to_iso
 
@@ -76,39 +80,46 @@ PROBE_LAYERS: dict[str, str] = {
 """Welche Probe welche Schicht misst. ``internet`` wird zu ``provider`` oder ``ziel``."""
 
 PROBE_LABELS: dict[str, str] = {
-    "ping_gateway": "Router-Ping",
-    "ping_internet": "Internet-Ping",
+    "ping_gateway": "Ping router",
+    "ping_internet": "Ping internet",
     "dns_lookup": "DNS",
 }
-"""Lesbare Namen der Probes für Ursache und Belege."""
+"""Lesbare Namen der Probes für Belege (englisch, wie die Weboberfläche)."""
+
+METRIC_NAMES: dict[str, str] = {
+    "latency_ms": "avg",
+    "max_ms": "max",
+    "loss_pct": "loss",
+    "jitter_ms": "jitter",
+}
+"""Kurze englische Namen der Kennzahlen für Belege."""
 
 RECOMMENDATIONS: dict[Layer, str] = {
     Layer.HEIMNETZ: (
-        "WLAN-Empfang, Kabel und Router prüfen: näher an den Router, testweise per LAN-Kabel, "
-        "Router neu starten. Das Problem liegt vor dem Internetanschluss."
+        "Move closer to the router or test with a LAN cable.\n"
+        "Check cables and restart the router.\n"
+        "The problem is in front of the internet line, so the provider cannot help."
     ),
     Layer.PROVIDER: (
-        "Störungsmeldungen des Providers prüfen und den Router neu verbinden. Hält es an, "
-        "den Provider mit diesen Messwerten kontaktieren."
+        "Check the provider's status page for known outages.\n"
+        "Reconnect or restart the router.\n"
+        "If it persists, contact the provider and show these measurements."
     ),
     Layer.ZIEL: (
-        "Die eigene Leitung ist in Ordnung. Abwarten oder ein anderes Ziel bzw. einen "
-        "anderen Server wählen."
+        "Your own line is fine, nothing to fix at home.\nWait, or pick another server or target."
     ),
     Layer.DNS: (
-        "Den betroffenen DNS-Server prüfen (Router, Pi-hole) oder vorübergehend einen "
-        "anderen DNS-Server eintragen."
+        "Check the affected DNS server (router, Pi-hole).\nTemporarily use another DNS server."
     ),
-    Layer.KEINE_STOERUNG: "Nichts zu tun: Es war nur ein kurzer Ausreißer.",
-    Layer.UNKLAR: (
-        "Weiter beobachten. Für mehr Klarheit helfen ein Traceroute oder die Diagnose des Agenten."
-    ),
+    Layer.KEINE_STOERUNG: "Nothing to do: it was only a short blip.",
+    Layer.UNKLAR: ("Keep watching.\nA traceroute or the agent's diagnosis can bring more clarity."),
 }
-"""Feste Empfehlung pro Ergebnis."""
+"""Feste Empfehlung pro Ergebnis: Schritte, getrennt durch Zeilenumbrüche."""
 
 VPN_RECOMMENDATION = (
-    "Ein VPN ist aktiv: VPN-Server wechseln oder das VPN kurz ausschalten und vergleichen. "
-    "Ist es ohne VPN gut, liegt es am VPN, sonst am Provider."
+    "A VPN is active: switch the VPN server, or turn the VPN off briefly and compare.\n"
+    "Good without VPN: the VPN is the cause. Still bad: it is the provider.\n"
+    "If it persists, contact the provider and show these measurements."
 )
 """Empfehlung für ``provider``, wenn der Internetverkehr über ein VPN läuft."""
 
@@ -143,17 +154,17 @@ class StreamSummary:
         return self.rounds > 0 and self.share >= rules.layer_share
 
     def label(self) -> str:
-        """Lesbarer Name, z. B. ``"Internet-Ping 1.1.1.1"``."""
+        """Lesbarer Name, z. B. ``"Ping internet 1.1.1.1"``."""
         return f"{PROBE_LABELS.get(self.probe, self.probe)} {self.target}"
 
     def describe(self) -> str:
-        """Kurzbeschreibung, z. B. ``"Internet-Ping 1.1.1.1: 6 von 15 Runden auffällig (…)"``."""
-        text = f"{self.label()}: {self.anomalous} von {self.rounds} Runden auffällig"
+        """Kurzbeschreibung, z. B. ``"Ping internet 1.1.1.1: 6 of 15 rounds anomalous (…)"``."""
+        text = f"{self.label()}: {self.anomalous} of {self.rounds} rounds anomalous"
         details = self._worst_values()
         return f"{text} ({details})" if details else text
 
     def _worst_values(self) -> str:
-        """Schlimmste Werte je Kennzahl, z. B. ``"Verlust bis 40 %, Fehler timeout ×2"``."""
+        """Schlimmste Werte je Kennzahl, z. B. ``"loss up to 40 %, error timeout ×2"``."""
         worst: dict[str, float] = {}
         errors: Counter[str] = Counter()
         for _, found in self.flagged:
@@ -165,8 +176,8 @@ class StreamSummary:
         parts: list[str] = []
         for metric, value in worst.items():
             unit = "%" if metric == "loss_pct" else "ms"
-            parts.append(f"{METRIC_LABELS.get(metric, metric)} bis {number(value)} {unit}")
-        parts += [f"Fehler {code} ×{count}" for code, count in errors.most_common()]
+            parts.append(f"{METRIC_NAMES.get(metric, metric)} up to {number(value)} {unit}")
+        parts += [f"error {code} ×{count}" for code, count in errors.most_common()]
         return ", ".join(parts)
 
 
@@ -176,8 +187,8 @@ class RuleResult:
 
     Attributes:
         layer: Hauptursache.
-        cause: Ursache in einem Satz.
-        recommendation: Empfehlung.
+        cause: Ursache in ein bis zwei kurzen Sätzen (englisch, ohne Zahlen).
+        recommendation: Empfehlung als Schritte, getrennt durch Zeilenumbrüche.
         confidence: Anteil auffälliger Runden der entscheidenden Messreihen
             oder ``None`` bei ``keine_stoerung`` und ``unklar``.
         evidence: Belege, je ``{"measurement_id": int | None, "note": str}``.
@@ -280,8 +291,8 @@ def diagnose(
     if gateway_bad := disturbed("heimnetz"):
         return result(
             Layer.HEIMNETZ,
-            f"Die Verbindung zum Router ist gestört ({_join(gateway_bad)}). Weil Internet und "
-            "DNS über den Router laufen, gilt das Heimnetz als Ursache.",
+            "The connection to your router is disturbed. Internet and DNS run through the "
+            "router, so the home network is the cause.",
             gateway_bad,
         )
 
@@ -290,24 +301,25 @@ def diagnose(
     if internet_bad := disturbed("internet"):
         others = [s for s in internet if s not in internet_bad]
         if others and all(s.share < rules.clean_share for s in others):
-            names = ", ".join(s.target for s in internet_bad)
+            names = " and ".join(s.target for s in internet_bad)
+            verb = "is" if len(internet_bad) == 1 else "are"
             return result(
                 Layer.ZIEL,
-                f"Nur {names} ist gestört ({_join(internet_bad)}), die übrigen Internet-Ziele "
-                "sind sauber, der Router ist nicht gestört. Das Problem liegt beim Ziel oder "
-                "auf dem Weg dorthin, nicht an der eigenen Leitung.",
+                f"Only {names} {verb} disturbed; the other internet targets and the router "
+                "are fine. The problem is at that target or on the way there, not on your line.",
                 internet_bad,
             )
-        behind = f"beim Provider oder beim VPN ({vpn})" if vpn else "beim Anschluss oder Provider"
+        behind = (
+            f"at the provider or the VPN ({vpn})" if vpn else "at your internet line or provider"
+        )
         which = (
-            "Alle Internet-Ziele sind gestört"
+            "All internet targets are disturbed"
             if not others
-            else "Ein Teil der Internet-Ziele ist gestört, die übrigen sind mitbetroffen"
+            else "Some internet targets are disturbed and the others are affected too"
         )
         return result(
             Layer.PROVIDER,
-            f"{which} ({_join(internet)}), der Router ist nicht gestört. Das Problem liegt "
-            f"hinter dem Router, {behind}.",
+            f"{which}, while the router is fine. The problem is behind the router, {behind}.",
             internet_bad,
             recommendation=VPN_RECOMMENDATION if vpn else RECOMMENDATIONS[Layer.PROVIDER],
         )
@@ -316,14 +328,15 @@ def diagnose(
     dns_all = by_layer.get("dns", [])
     if dns_bad := disturbed("dns"):
         if len(dns_bad) == len(dns_all) and len(dns_all) > 1:
-            which = "Alle DNS-Server sind"
+            which = "All DNS servers are"
         elif gateway is not None and all(s.target == gateway for s in dns_bad):
-            which = "Der DNS des Routers ist"
+            which = "The router's DNS is"
         else:
-            which = "Einzelne DNS-Server sind" if len(dns_bad) > 1 else "Ein DNS-Server ist"
+            which = "Some DNS servers are" if len(dns_bad) > 1 else "One DNS server is"
         return result(
             Layer.DNS,
-            f"{which} langsam oder gestört ({_join(dns_bad)}), die Pings sind nicht gestört.",
+            f"{which} slow or failing, while the pings are fine. Websites may load slowly; "
+            "games that are already connected are not affected.",
             dns_bad,
         )
 
@@ -333,26 +346,20 @@ def diagnose(
     if not later:
         return result(
             Layer.KEINE_STOERUNG,
-            "Nur ein kurzer Ausreißer: Keine Messreihe war in mindestens "
-            f"{percent} ihrer Runden auffällig, und nach der auslösenden Runde kam keine "
-            "auffällige mehr.",
+            f"Only a short blip: no stream was anomalous in at least {percent} of its rounds, "
+            "and no anomalous round followed the triggering one.",
             [],
         )
     return result(
         Layer.UNKLAR,
-        f"Es gibt auffällige Runden, aber keine Messreihe war in mindestens {percent} ihrer "
-        "Runden auffällig. Die Messwerte reichen nicht für eine eindeutige Ursache.",
+        f"There are anomalous rounds, but no stream was anomalous in at least {percent} of its "
+        "rounds. The measurements are not enough for a clear cause.",
         [s for s in summaries.values() if s.anomalous],
     )
 
 
 _CERTAIN = {Layer.HEIMNETZ, Layer.PROVIDER, Layer.ZIEL, Layer.DNS}
 """Ergebnisse, für die eine Sicherheit berechnet wird."""
-
-
-def _join(summaries: Sequence[StreamSummary]) -> str:
-    """Verbindet die Kurzbeschreibungen mehrerer Messreihen mit Semikolon."""
-    return "; ".join(s.describe() for s in summaries)
 
 
 def _worst_rounds(summaries: Sequence[StreamSummary], limit: int) -> list[dict[str, Any]]:
@@ -372,8 +379,18 @@ def _worst_rounds(summaries: Sequence[StreamSummary], limit: int) -> list[dict[s
     return [
         {
             "measurement_id": m.id,
-            "note": f"{PROBE_LABELS.get(m.probe, m.probe)} {m.target} um {to_iso(m.ts)}: "
-            + ", ".join(describe(v) for v in found),
+            "note": f"{PROBE_LABELS.get(m.probe, m.probe)} {m.target} at {to_iso(m.ts)}: "
+            + ", ".join(_violation_text(v) for v in found),
         }
         for m, found in flagged[:limit]
     ]
+
+
+def _violation_text(violation: Violation) -> str:
+    """Verletzung auf Englisch, z. B. ``"loss 20 % > 0 %"`` (wie in der Weboberfläche)."""
+    if violation.metric == "error":
+        return f"error {violation.value}"
+    unit = "%" if violation.metric == "loss_pct" else "ms"
+    name = METRIC_NAMES.get(violation.metric, violation.metric)
+    limit = number(violation.threshold or 0)
+    return f"{name} {number(float(violation.value))} {unit} > {limit} {unit}"

@@ -1,6 +1,6 @@
 // Adresse (URL-Hash) als einziger Zustand der Oberfläche.
 //
-// Beispiel: #/verlauf?since=24h oder #/stoerung/12. Weil alles im Hash steht,
+// Beispiel: #/verlauf?since=24h oder #/incident/12. Weil alles im Hash steht,
 // funktionieren Zurück-Taste, Lesezeichen und Neuladen ohne Extra-Code.
 // Der Zeitraum (since bzw. start/end) gilt für alle Seiten und bleibt beim
 // Seitenwechsel erhalten.
@@ -10,9 +10,9 @@ export const RANGES = [
   ["1h", "1 h"],
   ["6h", "6 h"],
   ["24h", "24 h"],
-  ["7d", "7 T"],
-  ["30d", "30 T"],
-  ["all", "Alles"],
+  ["7d", "7 d"],
+  ["30d", "30 d"],
+  ["all", "All"],
 ];
 
 export const DEFAULT_RANGE = "24h";
@@ -22,7 +22,7 @@ export function current() {
   const raw = location.hash.replace(/^#\/?/, "");
   const [path, query = ""] = raw.split("?");
   const [page = "", id = null] = path.split("/");
-  return { page: page || "uebersicht", id, params: new URLSearchParams(query) };
+  return { page: page || "overview", id, params: new URLSearchParams(query) };
 }
 
 /** Zeitraum aus den Parametern: {since} oder {start, end}. */
@@ -44,7 +44,7 @@ function keepRange(params) {
 
 /**
  * Baut einen Link innerhalb der Oberfläche; der Zeitraum bleibt erhalten.
- * @param {string} page  z. B. "messrunden" oder "stoerung/12"
+ * @param {string} page  z. B. "rounds" oder "incident/12"
  * @param {object} extra  zusätzliche Parameter (null entfernt einen Parameter)
  */
 export function link(page, extra = {}) {

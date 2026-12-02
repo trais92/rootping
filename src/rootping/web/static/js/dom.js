@@ -49,7 +49,7 @@ export function append(el, children) {
 }
 
 /** Tabelle aus Kopfzeile und Zeilen; leere Tabellen zeigen einen Hinweis. */
-export function table(headers, rows, emptyText = "Keine Einträge.") {
+export function table(headers, rows, emptyText = "No entries.") {
   const head = h("tr", null, headers.map((col) =>
     typeof col === "string" ? h("th", null, col) : h(`th${col.num ? ".num" : ""}`, null, col.label),
   ));

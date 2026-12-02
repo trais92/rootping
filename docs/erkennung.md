@@ -161,12 +161,12 @@ flowchart TD
 
 | Ergebnis | Bedingung | Beispiel-Ursache |
 |---|---|---|
-| `heimnetz` | Router-Ping gestört | „Die Verbindung zum Router ist gestört (Router-Ping 192.168.1.1: 6 von 12 Runden auffällig (Verlust bis 10 %)). Weil Internet und DNS über den Router laufen, gilt das Heimnetz als Ursache.“ |
-| `provider` | Internet gestört, Router nicht | „Alle Internet-Ziele sind gestört (…), der Router ist nicht gestört. Das Problem liegt hinter dem Router, beim Anschluss oder Provider.“ Mit VPN: „… beim Provider oder beim VPN (wg0).“ |
-| `ziel` | nur einzelne Internet-Ziele gestört **und** die übrigen sauber | „Nur 9.9.9.9 ist gestört (…), die übrigen Internet-Ziele sind sauber …“ |
+| `heimnetz` | Router-Ping gestört | „The connection to your router is disturbed. Internet and DNS run through the router, so the home network is the cause.“ |
+| `provider` | Internet gestört, Router nicht | „All internet targets are disturbed, while the router is fine. The problem is behind the router, at your internet line or provider.“ Mit VPN: „… at the provider or the VPN (wg0).“ |
+| `ziel` | nur einzelne Internet-Ziele gestört **und** die übrigen sauber | „Only 9.9.9.9 is disturbed; the other internet targets and the router are fine. …“ |
 | `dns` | Pings nicht gestört, DNS gestört | Router-DNS allein / alle DNS-Server / ein DNS-Server |
 | `keine_stoerung` | nichts gestört, und nach der auslösenden Runde kam keine auffällige mehr | kurzer Ausreißer |
-| `unklar` | nichts gestört, aber es kommen weiter vereinzelte auffällige Runden | „Die Messwerte reichen nicht …“ |
+| `unklar` | nichts gestört, aber es kommen weiter vereinzelte auffällige Runden | „The measurements are not enough for a clear cause.“ |
 
 **Zwei Feinheiten, die der Entwurf offen ließ:**
 
@@ -182,10 +182,10 @@ Bei nur **einem** Internet-Ziel gibt es kein `ziel`, denn man kann nicht verglei
 | `source` | `rules` (der Agent schreibt später `agent` in dieselbe Tabelle) |
 | `layer` | eines der sechs Ergebnisse |
 | `other_layers` | immer leer: Die Regeln nennen nur eine Ursache. **Gewollte Schwäche**, an der sich der Agent messen soll. |
-| `cause` | ein Satz mit den entscheidenden Zahlen |
-| `recommendation` | feste Empfehlung pro Ergebnis (`RECOMMENDATIONS` in `rules.py`), bei `provider` mit VPN eine eigene |
+| `cause` | ein bis zwei kurze Sätze auf Englisch, ohne Zahlen (die stehen in `evidence`) |
+| `recommendation` | feste Empfehlung pro Ergebnis auf Englisch (`RECOMMENDATIONS` in `rules.py`), Schritte durch Zeilenumbrüche getrennt; bei `provider` mit VPN eine eigene |
 | `confidence` | Anteil auffälliger Runden der entscheidenden Messreihe (höchster Wert); bei `keine_stoerung` und `unklar` leer. Das ist **keine** echte Wahrscheinlichkeit, sondern „wie deutlich war das Signal“. |
-| `evidence` | erst eine Zeile pro Messreihe („6 von 12 Runden auffällig …“, ohne `measurement_id`), dann bis zu 5 der schlimmsten Einzelrunden mit `measurement_id`; Zeitstempel darin in UTC |
+| `evidence` | erst eine Zeile pro Messreihe („Ping internet 1.1.1.1: 6 of 12 rounds anomalous (loss up to 10 %)“, ohne `measurement_id`), dann bis zu 5 der schlimmsten Einzelrunden mit `measurement_id`; Zeitstempel darin in UTC |
 | `duration_ms` | Dauer der Diagnose (Regeln: wenige Millisekunden) |
 | `model`, `tokens_in`, `tokens_out`, `cost_usd` | leer, nur für den Agenten |
 

@@ -1,4 +1,4 @@
-// Seite "Störungen": alle Störungen mit Auslöser und Diagnosen je Quelle.
+// Seite "Incidents": alle Störungen mit Auslöser und Diagnosen je Quelle.
 //
 // Filter (Status, Schicht der Regel-Diagnose, Messart) wirken auf die geladene
 // Seite; geblättert wird auf dem Server (limit/offset).
@@ -20,8 +20,8 @@ function agreement(incident) {
   const layers = Object.values(latest);
   if (layers.length < 2) return h("span.muted", null, "–");
   return new Set(layers).size === 1
-    ? h("span.badge.ok", null, "✓ einig")
-    : h("span.badge.warn", null, "≠ uneinig");
+    ? h("span.badge.icon.ok", { title: "both name the same cause", "aria-label": "agree" }, "=")
+    : h("span.badge.icon.warn", { title: "different causes", "aria-label": "disagree" }, "≠");
 }
 
 export async function render() {
@@ -50,22 +50,22 @@ export async function render() {
 
   const root = h("div");
   root.append(h("div.page-head", null, h("div", null,
-    h("h1", null, "Störungen"),
+    h("h1", null, "Incidents"),
     h("p.lead", null,
-      "Eine Störung beginnt, wenn eine Messreihe anhaltend oder gehäuft auffällig ist, und endet, wenn alle beteiligten Messreihen wieder sauber sind. ",
-      "Jede Störung bekommt eine Diagnose von den Regeln; Diagnosen des KI-Agenten erscheinen in derselben Liste, sobald es sie gibt."))));
+      "An incident starts when a stream is persistently or frequently anomalous and ends when all involved streams are clean again. ",
+      "Every incident gets a diagnosis from the rules; AI agent diagnoses appear in the same list as soon as they exist."))));
 
   root.append(h("div.filters", null,
-    h("label", null, "Status", select("status", status, [["", "alle"], ["open", "läuft"], ["closed", "beendet"]])),
-    h("label", null, "Schicht (Regeln)", select("layer", layer, [["", "alle"], ...Object.entries(LAYERS)])),
-    h("label", null, "Auslöser", select("probe", probe, [["", "alle"], ...Object.entries(PROBES)])),
-    h("span.muted.small", null, `${items.length} von ${data.items.length} auf dieser Seite · ${data.total} insgesamt, ${data.open} offen`),
+    h("label", null, "Status", select("status", status, [["", "all"], ["open", "ongoing"], ["closed", "ended"]])),
+    h("label", null, "Cause (rules)", select("layer", layer, [["", "all"], ...Object.entries(LAYERS)])),
+    h("label", null, "Trigger", select("probe", probe, [["", "all"], ...Object.entries(PROBES)])),
+    h("span.muted.small", null, `${items.length} of ${data.items.length} on this page · ${data.total} total, ${data.open} open`),
   ));
 
   const rows = items.map((inc) => {
     const values = (inc.trigger?.violations || []).map(violationText).join(", ");
-    return h("tr.click", { onclick: () => { location.hash = link(`stoerung/${inc.id}`); } },
-      h("td", null, h("a", { href: link(`stoerung/${inc.id}`) }, `#${inc.id}`)),
+    return h("tr.click", { onclick: () => { location.hash = link(`incident/${inc.id}`); } },
+      h("td", null, h("a", { href: link(`incident/${inc.id}`) }, `#${inc.id}`)),
       h("td.nowrap", null, time(inc.start_ts)),
       h("td.nowrap", null, inc.end_ts ? time(inc.end_ts) : "–"),
       h("td.num", null, duration(inc.duration_s)),
@@ -76,15 +76,15 @@ export async function render() {
   });
 
   root.append(h("section.card", null, table(
-    ["#", "Beginn", "Ende", { label: "Dauer", num: true }, "Status", "Auslöser",
-      ...sources.map((s) => label(SOURCES, s)), "Regeln = KI?"],
-    rows, data.total ? "Keine Störung passt zu den Filtern." : "Bisher keine Störungen erkannt.")));
+    ["#", "Start", "End", { label: "Duration", num: true }, "Status", "Trigger",
+      ...sources.map((s) => label(SOURCES, s)), "Rules = AI?"],
+    rows, data.total ? "No incident matches the filters." : "No incidents detected so far.")));
 
   if (data.total > PAGE) {
     root.append(h("div.pager", null,
-      h("button", { type: "button", disabled: offset === 0, onclick: () => update({ offset: Math.max(0, offset - PAGE) }) }, "← Neuere"),
-      h("span", null, `${offset + 1}–${Math.min(offset + PAGE, data.total)} von ${data.total}`),
-      h("button", { type: "button", disabled: offset + PAGE >= data.total, onclick: () => update({ offset: offset + PAGE }) }, "Ältere →")));
+      h("button", { type: "button", disabled: offset === 0, onclick: () => update({ offset: Math.max(0, offset - PAGE) }) }, "← Newer"),
+      h("span", null, `${offset + 1}–${Math.min(offset + PAGE, data.total)} of ${data.total}`),
+      h("button", { type: "button", disabled: offset + PAGE >= data.total, onclick: () => update({ offset: offset + PAGE }) }, "Older →")));
   }
   return root;
 }

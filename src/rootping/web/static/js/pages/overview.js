@@ -1,24 +1,24 @@
-// Seite "Übersicht": Stand je Messreihe, offene Störung, letzte Stunde, letzte Störungen.
+// Seite "Overview": Stand je Messreihe, offene Störung, letzte Stunde, letzte Störungen.
 
 import * as api from "../api.js";
 import { card, h, kv, table, tile } from "../dom.js";
 import {
   SOURCES, ago, assessmentBadge, duration, incidentBadge, label, layerBadge, ms, num, pct,
-  reasons, share, stream, time, triggerText,
+  reasons, share, stateLegend, stream, time, triggerText, violationText,
 } from "../format.js";
 import { link } from "../state.js";
 import { seriesCharts } from "./series-charts.js";
 
 /** Gerät und Netz als Schlüssel-Wert-Liste. */
 export function contextList(ctx) {
-  if (!ctx) return h("p.muted", null, "Kein Netz erkannt.");
+  if (!ctx) return h("p.muted", null, "No network detected.");
   return kv([
-    ["Gerät", ctx.host || "unbekannt"],
-    ["Eigene IP", ctx.local_ip || "unbekannt"],
+    ["Device", ctx.host || "unknown"],
+    ["Own IP", ctx.local_ip || "unknown"],
     ["Router", ctx.gateway],
-    ["Netzwerkkarte", ctx.interface],
-    ["VPN", ctx.vpn || "keins"],
-    ["Kontext", h("a", { href: link("netz", { context: ctx.id }) }, `#${ctx.id}`)],
+    ["Interface", ctx.interface],
+    ["VPN", ctx.vpn || "none"],
+    ["Context", h("a", { href: link("network", { context: ctx.id }) }, `#${ctx.id}`)],
   ]);
 }
 
@@ -39,8 +39,8 @@ export function statusStrip(timeline, maxCells = 90) {
   const bad = [...timeline].filter((x) => x === "a").length;
   return h("div.strip", {
     role: "img",
-    title: `${bad} von ${timeline.length} Runden auffällig (links älteste, rechts neueste)`,
-    "aria-label": `${bad} von ${timeline.length} Runden auffällig`,
+    title: `${bad} of ${timeline.length} rounds anomalous (oldest left, newest right)`,
+    "aria-label": `${bad} of ${timeline.length} rounds anomalous`,
   }, cells.map((x) => h(`span.s-${x}`)));
 }
 
@@ -60,46 +60,46 @@ export async function render() {
   ]);
   const root = h("div");
   root.append(h("div.page-head", null,
-    h("div", null, h("h1", null, "Übersicht"),
-      h("p.lead", null, "Aktueller Zustand des Netzes, bewertet mit den Schwellen aus der Konfiguration. Alle Zeiten in Ortszeit.")),
+    h("div", null, h("h1", null, "Overview"),
+      h("p.lead", null, "Current state of the network, rated with the thresholds from the configuration. All times are local.")),
   ));
 
   if (!data.last_ts) {
-    root.append(h("div.banner.info", null, "Noch keine Messungen gespeichert. Erst 'rootping run' starten."));
+    root.append(h("div.banner.info", null, "No measurements stored yet. Start 'rootping run' first."));
     return root;
   }
 
   const open = data.recent_incidents.filter((i) => i.is_open);
   for (const inc of open) {
     root.append(h("div.banner.bad", null,
-      h("strong", null, `Störung #${inc.id} läuft seit ${duration(inc.duration_s)}`),
+      h("strong", null, `Incident #${inc.id} ongoing for ${duration(inc.duration_s)}`),
       h("span", null, triggerText(inc.trigger)),
-      h("a", { href: link(`stoerung/${inc.id}`) }, "Details →")));
+      h("a", { href: link(`incident/${inc.id}`) }, "Details →")));
   }
   const stale = (Date.now() - Date.parse(data.last_ts)) / 1000 > 120;
   if (stale) {
     root.append(h("div.banner.warn", null,
-      `Letzte Messung ${ago(data.last_ts)}. Läuft der Messdienst ('rootping run')?`));
+      `Last round ${ago(data.last_ts)}. Is the service ('rootping run') running?`));
   }
 
   const clean = data.streams.filter((s) => s.latest.assessment === "clean").length;
   const rounds = data.streams.reduce((n, s) => n + s.rounds - s.unknown, 0);
   const anomalous = data.streams.reduce((n, s) => n + s.anomalous, 0);
   root.append(h("div.tiles", null,
-    tile("Messreihen unauffällig", `${clean} / ${data.streams.length}`, "letzte Runde je Messreihe", link("messrunden")),
-    tile("Auffällige Runden (1 h)", share(anomalous, rounds), `${anomalous} von ${rounds}`, link("messrunden", { anomalous: 1, since: "1h" })),
-    tile("Störungen", String(data.incidents_total), data.incidents_open ? `${data.incidents_open} offen` : "keine offen", link("stoerungen")),
-    tile("Gespeicherte Runden", num(data.measurement_count, 0), `seit ${time(data.first_ts, { year: true, seconds: false })}`),
-    tile("Letzte Messung", ago(data.last_ts), time(data.last_ts)),
+    tile("Streams clean", `${clean} / ${data.streams.length}`, "latest round per stream", link("rounds")),
+    tile("Anomalous rounds (1 h)", share(anomalous, rounds), `${anomalous} of ${rounds}`, link("rounds", { anomalous: 1, since: "1h" })),
+    tile("Incidents", String(data.incidents_total), data.incidents_open ? `${data.incidents_open} open` : "none open", link("incidents")),
+    tile("Stored rounds", num(data.measurement_count, 0), `since ${time(data.first_ts, { year: true, seconds: false })}`),
+    tile("Last round", ago(data.last_ts), time(data.last_ts)),
   ));
 
   const rows = data.streams.map((s) => {
     const m = s.latest;
     const rated = s.rounds - s.unknown;
-    const why = m.violations.map((v) => v.text).join(", ");
+    const why = m.violations.map(violationText).join(", ");
     return h("tr.click", {
       class: m.assessment === "anomalous" ? "anomalous" : null,
-      onclick: () => { location.hash = link("messrunden", { probe: s.probe, target: s.target, since: "1h" }); },
+      onclick: () => { location.hash = link("rounds", { probe: s.probe, target: s.target, since: "1h" }); },
     },
     h("td", null, stream(s.probe, s.target)),
     h("td", null, assessmentBadge(m.assessment)),
@@ -107,37 +107,38 @@ export async function render() {
     h("td.num", null, ms(m.max_ms)),
     h("td.num", null, pct(m.loss_pct)),
     h("td.num", null, ms(m.jitter_ms)),
-    h("td", null, why ? h("span.why", null, why) : m.error ? `Fehler ${m.error}` : "–"),
+    h("td", null, why ? h("span.why", null, why) : m.error ? `error ${m.error}` : "–"),
     h("td", null, statusStrip(s.timeline)),
     h("td.num", null, `${s.anomalous} / ${rated}`),
     h("td.small", null, reasons(s.reasons) || "–"));
   });
-  root.append(card("Aktueller Stand", "letzte Runde je Messreihe · Klick zeigt die Runden",
-    table(["Messreihe", "Zustand", { label: "ø", num: true }, { label: "max", num: true },
-      { label: "Verlust", num: true }, { label: "Jitter", num: true }, "Warum auffällig",
-      "Verlauf (1 h)", { label: "auffällig (1 h)", num: true }, "Gründe (1 h)"], rows,
-    "In den letzten 60 Minuten wurde nichts gemessen.")));
+  root.append(card("Current state", "latest round per stream · click shows the rounds",
+    table(["Stream", { label: h("span", { title: "state of the latest round" }, "") }, { label: "avg", num: true }, { label: "max", num: true },
+      { label: "Loss", num: true }, { label: "Jitter", num: true }, "Why anomalous",
+      "Last hour", { label: "anomalous (1 h)", num: true }, "Reasons (1 h)"], rows,
+    "Nothing was measured in the last 60 minutes."),
+    stateLegend()));
 
   const grid = h("div.grid.two");
-  grid.append(card("Gerät und Netz", "der neuesten Messung", contextList(data.context)));
+  grid.append(card("Device & network", "of the latest round", contextList(data.context)));
   const incRows = data.recent_incidents.map((inc) => h("tr.click", {
-    onclick: () => { location.hash = link(`stoerung/${inc.id}`); },
+    onclick: () => { location.hash = link(`incident/${inc.id}`); },
   },
   h("td", null, `#${inc.id}`),
   h("td.nowrap", null, time(inc.start_ts)),
   h("td.nowrap", null, duration(inc.duration_s)),
   h("td", null, incidentBadge(inc)),
   ...diagnosisCells(inc, data.sources)));
-  grid.append(card("Letzte Störungen", null,
-    table(["#", "Beginn", "Dauer", "Status", ...data.sources.map((s) => label(SOURCES, s))],
-      incRows, data.has_incident_tables ? "Bisher keine Störungen." : "Noch keine Störungstabellen (einmal 'rootping run' starten)."),
-    h("p.small", null, h("a", { href: link("stoerungen") }, "Alle Störungen →"))));
+  grid.append(card("Recent incidents", null,
+    table(["#", "Start", "Duration", "Status", ...data.sources.map((s) => label(SOURCES, s))],
+      incRows, data.has_incident_tables ? "No incidents so far." : "No incident tables yet (run 'rootping run' once)."),
+    h("p.small", null, h("a", { href: link("incidents") }, "All incidents →"))));
   root.append(grid);
 
-  root.append(h("h2", { style: { margin: "18px 0 10px" } }, "Letzte Stunde"));
+  root.append(h("h2", { style: { margin: "18px 0 10px" } }, "Last hour"));
   if (!data.streams.length) {
-    root.append(h("p.muted", null, "In der letzten Stunde wurde nichts gemessen. ",
-      h("a", { href: link("verlauf", { since: "all", start: null, end: null }) }, "Ganzen Verlauf ansehen →")));
+    root.append(h("p.muted", null, "Nothing was measured in the last hour. ",
+      h("a", { href: link("history", { since: "all", start: null, end: null }) }, "See the full history →")));
     return root;
   }
   const charts = seriesCharts(last, { only: ["internet", "gateway", "dns"], height: 170, compact: true, syncKey: "overview" });

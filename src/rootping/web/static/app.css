@@ -410,3 +410,24 @@ td .why { color: var(--bad); }
 .sl-axis span { position: absolute; font-size: 11px; color: var(--ink-3); white-space: nowrap; transform: translateX(-50%); }
 .sl-axis span:first-child { transform: none; }
 .sl-axis span:last-child { transform: none; }
+
+/* Symbol-Abzeichen (✓ ▲ ? ● = ≠): quadratisch, Bedeutung im Tooltip und in der Legende. */
+.badge.icon { justify-content: center; min-width: 22px; padding: 1px 0; font-weight: 700; cursor: help; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0 0; }
+.legend span { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Diagnose: Kernaussage groß, Ursache als normaler Text, Empfehlung als Schritte. */
+.diagnosis .headline { font-size: 19px; font-weight: 700; margin: 10px 0 4px; line-height: 1.3; }
+.diagnosis .cause-text { color: var(--ink-2); margin: 0 0 12px; }
+.diagnosis h3 { margin: 14px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); }
+.diagnosis .steps { margin: 0; padding-left: 20px; }
+.diagnosis .steps li { margin: 2px 0; }
+.diagnosis .evidence { margin: 0; padding-left: 18px; }
+
+/* Ebenen Router → Internet → DNS. */
+.levels { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.level { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); min-width: 170px; flex: 1 1 170px; position: relative; }
+.level.named { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.level-tag { position: absolute; top: -9px; right: 8px; background: var(--accent); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 11px; }
+.level-arrow { align-self: center; color: var(--ink-3); font-size: 18px; }
+@media (max-width: 640px) { .level-arrow { display: none; } }
