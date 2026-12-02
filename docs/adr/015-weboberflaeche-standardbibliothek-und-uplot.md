@@ -1,6 +1,6 @@
 # ADR-015: Weboberfläche mit dem HTTP-Server der Standardbibliothek, statischen Seiten und uPlot
 
-- **Status:** vorgeschlagen
+- **Status:** angenommen (02.12.2026)
 - **Datum:** 2026-12-02
 
 ## Kontext

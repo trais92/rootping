@@ -52,5 +52,5 @@ Wie im [Projektplan](../projektplan.md#8-arbeitsweise): Akzeptanzkriterien erfü
 | Ergebnis | Alle Punkte aus dem Umfang umgesetzt (PR „Sprint 3: Weboberfläche“). Zusätzlich: Seite Kennzahlen (Perzentile, Lag-Spitzen, Heatmap), Zustandsstreifen in der Übersicht, Zeitleiste im Störungsdetail, Status im Tab, Browser-Meldungen, CSV-Export. |
 | Tests | 56 neue Tests (`test_tools.py`, `test_web.py`, `test_cli.py`); Oberfläche von Hand gegen simulierte Störungen geprüft, hell, dunkel und schmal. |
 | Abhängigkeiten | keine neue Python-Abhängigkeit; uPlot 1.6.31 als Datei unter `web/static/vendor/` (MIT). |
-| Offen | Prüfung mit echten Daten auf einem Windows-Rechner; ADR-015 annehmen. |
+| Offen | nichts; mit echten Daten auf einem Windows-Rechner geprüft, ADR-015 angenommen. |
 | Erkenntnisse | Die Belege der Regel-Diagnose enthalten Zeitstempel in UTC als Text. Die Oberfläche rechnet sie beim Anzeigen in Ortszeit um; `rootping analyze --details` zeigt weiter UTC (Kandidat für den Backlog). Für Online-Spiele sagen p95/p99, Lag-Spitzen und die Heatmap nach Uhrzeit mehr als Mittelwerte; dafür kam die Seite Kennzahlen hinzu. |

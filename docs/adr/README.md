@@ -23,6 +23,6 @@ Ein ADR hält **eine** wichtige Entscheidung fest: Was war die Ausgangslage, was
 | [012](012-vpn-heimrouter-und-vpn-dns.md) | Bei VPN den Heimrouter messen und DNS nur über den VPN-DNS | angenommen |
 | [013](013-auswertung-aus-der-datenbank.md) | Auswertung liest aus der Datenbank, live und nachträglich mit demselben Code | angenommen |
 | [014](014-agent-werkzeuge-nur-lesend-in-der-auswertung.md) | Gemeinsames Modul `tools/`, in der Auswertung nur lesende Werkzeuge | angenommen |
-| [015](015-weboberflaeche-standardbibliothek-und-uplot.md) | Weboberfläche mit dem HTTP-Server der Standardbibliothek, statischen Seiten und uPlot | vorgeschlagen |
+| [015](015-weboberflaeche-standardbibliothek-und-uplot.md) | Weboberfläche mit dem HTTP-Server der Standardbibliothek, statischen Seiten und uPlot | angenommen |
 
 Vorlage für neue ADRs: [000-vorlage.md](000-vorlage.md)
