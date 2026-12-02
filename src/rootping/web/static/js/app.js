@@ -1,0 +1,171 @@
+// Einstieg der Weboberfläche: Seitenleiste, Kopfleiste, Seitenwechsel, Live-Modus.
+//
+// Jede Seite ist ein Modul unter pages/ mit einer Funktion render(ctx), die
+// ein fertiges Element zurückgibt. Eine neue Seite = ein Modul + ein Eintrag
+// in PAGES.
+
+import * as api from "./api.js";
+import { seedColors } from "./charts.js";
+import { append, h } from "./dom.js";
+import { ago } from "./format.js";
+import * as evaluation from "./pages/evaluation.js";
+import * as history from "./pages/history.js";
+import * as incident from "./pages/incident.js";
+import * as incidents from "./pages/incidents.js";
+import * as measurements from "./pages/measurements.js";
+import * as network from "./pages/network.js";
+import * as overview from "./pages/overview.js";
+import * as settingsPage from "./pages/settings.js";
+import { RANGES, current, range, setSince } from "./state.js";
+
+/** Seiten: Adresse → [Titel in der Seitenleiste, Modul]. Ohne Titel nicht in der Leiste. */
+const PAGES = {
+  uebersicht: ["Übersicht", overview],
+  verlauf: ["Verlauf", history],
+  stoerungen: ["Störungen", incidents],
+  stoerung: [null, incident],
+  messrunden: ["Messrunden", measurements],
+  netz: ["Netz und Geräte", network],
+  auswertung: ["Auswertung", evaluation],
+  einstellungen: ["Einstellungen", settingsPage],
+};
+
+/** Seiten, auf die sich die Zeitraum-Auswahl auswirkt. */
+const USES_RANGE = new Set(["verlauf", "messrunden", "netz"]);
+
+const view = document.getElementById("view");
+const state = { settings: null, timer: null, live: true, rendering: false, open: 0 };
+
+try {
+  state.live = localStorage.getItem("rootping-live") !== "0";
+} catch {
+  // ohne Speicher: Live bleibt an
+}
+
+function renderNav(openIncidents = state.open) {
+  const nav = document.getElementById("nav");
+  const page = current().page;
+  nav.textContent = "";
+  for (const [key, [title]] of Object.entries(PAGES)) {
+    if (!title) continue;
+    const isCurrent = page === key || (key === "stoerungen" && page === "stoerung");
+    nav.append(h("a", { href: `#/${key}`, class: isCurrent ? "current" : null },
+      title, key === "stoerungen" && openIncidents ? h("span.count", { title: "offene Störungen" }, String(openIncidents)) : null));
+  }
+  nav.append(h("div.foot", null, `RootPing ${state.settings?.version ?? ""}`, h("br"), "nur lesend"));
+}
+
+function renderRanges() {
+  const box = document.getElementById("ranges");
+  const r = range();
+  box.textContent = "";
+  for (const [value, text] of RANGES) {
+    box.append(h("button", { type: "button", class: r.since === value ? "active" : null, onclick: () => setSince(value) }, text));
+  }
+  if (r.start) box.append(h("button.active", { type: "button", title: "per Maus gewählter Zeitraum" }, "Auswahl"));
+  box.style.opacity = USES_RANGE.has(current().page) ? "1" : "0.45";
+  box.title = USES_RANGE.has(current().page) ? "" : "Der Zeitraum gilt für Verlauf, Messrunden und Netz";
+}
+
+/** Kopfleiste: Gerät und Netz, Zeit der letzten Messung, offene Störungen. */
+async function renderHeader() {
+  const device = document.getElementById("device");
+  const live = document.getElementById("live");
+  try {
+    const data = await api.overview(10);
+    const ctx = data.context;
+    device.textContent = "";
+    if (ctx) {
+      append(device, [
+        h("span.chip", { title: "Rechnername" }, "Gerät ", h("b", null, ctx.host || "?")),
+        h("span.chip", { title: "eigene IPv4-Adresse" }, "IP ", h("b", null, ctx.local_ip || "?")),
+        h("span.chip", { title: `Heimrouter über ${ctx.interface}` }, "Router ", h("b", null, ctx.gateway)),
+        ctx.vpn ? h("span.chip", { title: "VPN-Adapter" }, "VPN ", h("b", null, ctx.vpn)) : null,
+      ]);
+    }
+    const age = data.last_ts ? (Date.now() - Date.parse(data.last_ts)) / 1000 : Infinity;
+    const level = data.incidents_open ? "bad" : age > 120 ? "warn" : "ok";
+    const text = data.incidents_open
+      ? `${data.incidents_open} Störung offen · letzte Messung ${ago(data.last_ts)}`
+      : data.last_ts ? `letzte Messung ${ago(data.last_ts)}` : "noch keine Messungen";
+    live.textContent = "";
+    live.append(h(`span.dot.${level}`), h("span", null, text));
+    state.open = data.incidents_open;
+    renderNav();
+    seedColors(data.streams.map((s) => `${s.probe}|${s.target}`));
+  } catch (err) {
+    live.textContent = "";
+    live.append(h("span.dot.warn"), h("span", null, err.message));
+    renderNav();
+  }
+}
+
+/** Zeichnet die aktuelle Seite. quiet = Live-Aktualisierung (ohne "lädt …"). */
+async function renderPage(quiet = false) {
+  if (state.rendering) return;
+  state.rendering = true;
+  const route = current();
+  const entry = PAGES[route.page];
+  renderRanges();
+  try {
+    if (!entry) throw new Error("Diese Seite gibt es nicht.");
+    if (!quiet) view.replaceChildren(h("p.loading", null, "lädt …"));
+    const scroll = window.scrollY;
+    const el = await entry[1].render({ route, settings: state.settings });
+    view.replaceChildren(el);
+    if (quiet) window.scrollTo(0, scroll);
+    document.title = `${entry[0] ?? `Störung #${route.id}`} – RootPing`;
+  } catch (err) {
+    view.replaceChildren(h("div.banner.warn", null, h("strong", null, "Fehler: "), err.message));
+  } finally {
+    state.rendering = false;
+  }
+}
+
+/** Live-Modus: alle refresh_seconds Kopfleiste und Seite neu laden (nicht bei fester Auswahl). */
+function schedule() {
+  clearInterval(state.timer);
+  const button = document.getElementById("refresh");
+  button.classList.toggle("active", state.live);
+  const seconds = state.settings?.web?.refresh_seconds ?? 10;
+  button.title = seconds ? `Alle ${seconds} s neu laden` : "Automatisches Neuladen ist in [web] abgeschaltet";
+  if (!state.live || !seconds) return;
+  state.timer = setInterval(() => {
+    if (document.hidden) return;
+    renderHeader();
+    // Feste Zeiträume und Detailseiten ändern sich nicht; Formulare nicht stören.
+    const route = current();
+    if (route.params.get("start") || route.page === "einstellungen") return;
+    if (document.activeElement?.tagName === "SELECT") return;
+    renderPage(true);
+  }, seconds * 1000);
+}
+
+async function start() {
+  document.getElementById("refresh").addEventListener("click", () => {
+    state.live = !state.live;
+    try { localStorage.setItem("rootping-live", state.live ? "1" : "0"); } catch { /* ohne Speicher */ }
+    schedule();
+  });
+  document.getElementById("theme").addEventListener("click", () => {
+    const dark = document.documentElement.dataset.theme
+      ? document.documentElement.dataset.theme === "dark"
+      : matchMedia("(prefers-color-scheme: dark)").matches;
+    const next = dark ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("rootping-theme", next); } catch { /* ohne Speicher */ }
+    renderPage(true); // Diagramme mit neuen Farben zeichnen
+  });
+  window.addEventListener("hashchange", () => { renderPage(); renderNav(); });
+  try {
+    state.settings = await api.settings();
+  } catch (err) {
+    state.settings = { web: { refresh_seconds: 10, max_points: 600 } };
+    console.warn(err);
+  }
+  await renderHeader();
+  await renderPage();
+  schedule();
+}
+
+start();
