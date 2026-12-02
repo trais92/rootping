@@ -135,6 +135,11 @@ export async function render() {
   root.append(grid);
 
   root.append(h("h2", { style: { margin: "18px 0 10px" } }, "Letzte Stunde"));
+  if (!data.streams.length) {
+    root.append(h("p.muted", null, "In der letzten Stunde wurde nichts gemessen. ",
+      h("a", { href: link("verlauf", { since: "all", start: null, end: null }) }, "Ganzen Verlauf ansehen →")));
+    return root;
+  }
   const charts = seriesCharts(last, { only: ["internet", "gateway", "dns"], height: 170, compact: true, syncKey: "overview" });
   root.append(h("div.grid.two", null, charts));
   return root;

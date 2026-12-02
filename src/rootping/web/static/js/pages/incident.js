@@ -52,9 +52,11 @@ function swimlanes(items, detail) {
     })))));
   const axis = h("div.sl-row.sl-axis", null, h("div.sl-label"), h("div.sl-track", null,
     h("span", { style: { left: "0" } }, time(detail.window_start)),
-    h("span.sl-legend", null, marks.length ? `gestrichelt: ${marks.map(([name, ts]) => `${name} ${time(ts, { seconds: true }).split(" ")[1]}`).join(" · ")}` : ""),
     h("span", { style: { right: "0" } }, time(detail.window_end))));
-  return h("div.swimlanes", null, rows, axis);
+  const legend = marks.length
+    ? h("p.small.muted", { style: { margin: "4px 0 0" } }, `Gestrichelt: ${marks.map(([name, ts]) => `${name} ${time(ts).split(" ")[1]}`).join(" · ")}`)
+    : null;
+  return h("div.swimlanes", null, rows, axis, legend);
 }
 
 /** Karte einer Diagnose; ohne Diagnose ein Platzhalter, der sagt, was fehlt. */

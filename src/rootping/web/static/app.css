@@ -410,4 +410,3 @@ td .why { color: var(--bad); }
 .sl-axis span { position: absolute; font-size: 11px; color: var(--ink-3); white-space: nowrap; transform: translateX(-50%); }
 .sl-axis span:first-child { transform: none; }
 .sl-axis span:last-child { transform: none; }
-.sl-axis span.sl-legend { left: 50%; transform: translateX(-50%); }

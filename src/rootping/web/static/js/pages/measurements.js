@@ -8,6 +8,43 @@ import { current, range, update } from "../state.js";
 import { measurementTable } from "./measurement-table.js";
 
 const SIZES = [50, 100, 250, 500];
+const CSV_MAX = 20000;
+const CSV_COLUMNS = ["id", "ts", "probe", "target", "ok", "latency_ms", "max_ms", "loss_pct", "jitter_ms", "error", "context_id", "assessment", "violations"];
+
+/** Ein CSV-Feld: Semikolon als Trenner, Komma als Dezimalzeichen (öffnet sich so direkt in Excel). */
+function csvField(value) {
+  if (value === null || value === undefined) return "";
+  const text = typeof value === "number" ? String(Math.round(value * 1000) / 1000).replace(".", ",") : String(value);
+  return /[;"\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+/**
+ * Lädt alle Runden des aktuellen Filters (höchstens CSV_MAX, neueste zuerst) seitenweise
+ * und bietet sie als CSV-Datei an. Zeiten bleiben im Speicherformat (UTC).
+ */
+async function downloadCsv(filter, button) {
+  button.disabled = true;
+  const rows = [CSV_COLUMNS.join(";")];
+  try {
+    for (let offset = 0; offset < CSV_MAX; offset += 1000) {
+      const page = await api.measurements({ ...filter, limit: 1000, offset });
+      for (const m of page.items) {
+        rows.push(CSV_COLUMNS.map((c) => csvField(c === "violations" ? m.violations.map((v) => v.text).join(", ") : m[c])).join(";"));
+      }
+      button.textContent = `lädt … ${rows.length - 1}`;
+      if (offset + 1000 >= page.total) break;
+    }
+    const blob = new Blob([`\ufeff${rows.join("\r\n")}\r\n`], { type: "text/csv;charset=utf-8" });
+    const a = h("a", { href: URL.createObjectURL(blob), download: `rootping-messrunden-${new Date().toISOString().slice(0, 19).replaceAll(":", "-")}.csv` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } finally {
+    button.disabled = false;
+    button.textContent = "CSV herunterladen";
+  }
+}
 
 export async function render() {
   const params = current().params;
@@ -18,8 +55,9 @@ export async function render() {
   const offset = Number(params.get("offset") || 0);
   const highlight = Number(params.get("highlight")) || null;
 
+  const filter = { ...range(params), probe, target, anomalous };
   const [data, overview] = await Promise.all([
-    api.measurements({ ...range(params), probe, target, anomalous, limit, offset }),
+    api.measurements({ ...filter, limit, offset }),
     api.overview(24 * 60),
   ]);
 
@@ -51,6 +89,12 @@ export async function render() {
     h("label", null, "pro Seite", h("select", { onchange: (e) => update({ limit: e.target.value, offset: null }) },
       SIZES.map((n) => h("option", { value: n, selected: n === limit }, String(n))))),
     h("span.muted.small", null, `${data.total} passende Runden`),
+    h("button", {
+      type: "button",
+      title: `alle passenden Runden als Tabelle (höchstens ${CSV_MAX}, Zeiten in UTC)`,
+      disabled: !data.total,
+      onclick: (e) => downloadCsv(filter, e.currentTarget),
+    }, "CSV herunterladen"),
   ));
 
   root.append(h("section.card", null, measurementTable(data.items, { highlight })));
