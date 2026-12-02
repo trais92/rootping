@@ -314,6 +314,132 @@ class Storage:
         )
         return [_to_diagnosis(row) for row in rows]
 
+    # --- Lesen für die Lese-Schicht (rootping.tools) ----------------------------
+
+    def incident(self, incident_id: int) -> Incident | None:
+        """Gibt eine Störung zurück oder ``None``, wenn es die ID nicht gibt."""
+        row = self._conn.execute("SELECT * FROM incidents WHERE id = ?", (incident_id,)).fetchone()
+        return _to_incident(row) if row is not None else None
+
+    def incidents_page(self, limit: int, offset: int = 0) -> list[Incident]:
+        """Gibt eine Seite der Störungen zurück, neueste zuerst.
+
+        Args:
+            limit: Höchstzahl der Zeilen.
+            offset: So viele der neuesten Störungen überspringen.
+        """
+        rows = self._conn.execute(
+            "SELECT * FROM incidents ORDER BY start_ts DESC, id DESC LIMIT ? OFFSET ?",
+            (limit, offset),
+        )
+        return [_to_incident(row) for row in rows]
+
+    def incident_count(self) -> tuple[int, int]:
+        """Gibt die Zahl aller Störungen und die Zahl der offenen zurück."""
+        row = self._conn.execute(
+            "SELECT COUNT(*), COALESCE(SUM(end_ts IS NULL), 0) FROM incidents"
+        ).fetchone()
+        return int(row[0]), int(row[1])
+
+    def diagnoses_for(self, incident_ids: Sequence[int]) -> dict[int, list[Diagnosis]]:
+        """Gibt die Diagnosen mehrerer Störungen zurück, je Störung älteste zuerst.
+
+        Args:
+            incident_ids: Die Störungen. Störungen ohne Diagnose fehlen im Ergebnis.
+        """
+        result: dict[int, list[Diagnosis]] = {}
+        if not incident_ids:
+            return result
+        # Die IDs gehen als ein JSON-Parameter mit; so bleibt der SQL-Text fest.
+        rows = self._conn.execute(
+            "SELECT * FROM diagnoses WHERE incident_id IN (SELECT value FROM json_each(?)) "
+            "ORDER BY id",
+            (json.dumps(list(incident_ids)),),
+        )
+        for row in rows:
+            result.setdefault(int(row["incident_id"]), []).append(_to_diagnosis(row))
+        return result
+
+    def diagnosis_counts(self) -> list[tuple[str, str, int]]:
+        """Zählt Diagnosen nach Quelle und Schicht, z. B. ``("rules", "dns", 3)``."""
+        rows = self._conn.execute(
+            "SELECT source, layer, COUNT(*) FROM diagnoses GROUP BY source, layer "
+            "ORDER BY source, layer"
+        )
+        return [(str(r[0]), str(r[1]), int(r[2])) for r in rows]
+
+    def events_between(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
+        """Gibt die Ereignisse mit ``start <= ts <= end`` zurück (``details`` als dict).
+
+        Args:
+            start: Beginn des Zeitfensters.
+            end: Ende des Zeitfensters (einschließlich).
+        """
+        rows = self._conn.execute(
+            "SELECT * FROM events WHERE ts >= ? AND ts <= ? ORDER BY ts, id",
+            (to_iso(start), to_iso(end)),
+        )
+        return [dict(row) | {"details": json.loads(row["details"])} for row in rows]
+
+    def measurement_buckets(
+        self, start: datetime, end: datetime, bucket_seconds: int
+    ) -> list[dict[str, Any]]:
+        """Fasst Messungen pro Messreihe in gleich langen Zeitabschnitten zusammen.
+
+        Für Verlaufsdiagramme über lange Zeiträume: Statt 8640 Runden pro Tag
+        und Messreihe kommen höchstens so viele Zeilen zurück, wie Abschnitte
+        in das Zeitfenster passen. Die Rechnung macht SQLite.
+
+        Args:
+            start: Beginn des Zeitfensters.
+            end: Ende des Zeitfensters (einschließlich).
+            bucket_seconds: Länge eines Abschnitts in Sekunden (mindestens 1).
+
+        Returns:
+            Eine Zeile pro Messreihe und Abschnitt, sortiert nach Probe, Ziel und
+            Zeit, mit den Schlüsseln ``probe``, ``target``, ``bucket`` (Beginn
+            des Abschnitts in Unix-Sekunden), ``rounds``, ``failed`` (Runden mit
+            ``ok = 0``), ``latency_avg``, ``latency_max``, ``max_ms``,
+            ``loss_avg``, ``loss_max`` und ``jitter_avg``.
+        """
+        size = max(1, int(bucket_seconds))
+        rows = self._conn.execute(
+            "SELECT probe, target, "
+            "CAST(strftime('%s', ts) AS INTEGER) / ? * ? AS bucket, "
+            "COUNT(*) AS rounds, SUM(ok = 0) AS failed, "
+            "AVG(latency_ms) AS latency_avg, MAX(latency_ms) AS latency_max, "
+            "MAX(max_ms) AS max_ms, AVG(loss_pct) AS loss_avg, MAX(loss_pct) AS loss_max, "
+            "AVG(jitter_ms) AS jitter_avg "
+            "FROM measurements WHERE ts >= ? AND ts <= ? "
+            "GROUP BY probe, target, bucket ORDER BY probe, target, bucket",
+            (size, size, to_iso(start), to_iso(end)),
+        )
+        return [dict(row) for row in rows]
+
+    def network_contexts(self) -> list[dict[str, Any]]:
+        """Gibt alle Netzwerk-Kontexte mit Nutzung zurück, zuletzt genutzte zuerst.
+
+        Returns:
+            Je Kontext die Spalten von ``network_contexts`` plus ``measurements``
+            (Anzahl Messungen), ``first_ts`` und ``last_ts`` (erste und letzte
+            Messung, ``None`` ohne Messungen).
+        """
+        rows = self._conn.execute(
+            "SELECT c.*, COUNT(m.id) AS measurements, MIN(m.ts) AS first_ts, MAX(m.ts) AS last_ts "
+            "FROM network_contexts c LEFT JOIN measurements m ON m.context_id = c.id "
+            "GROUP BY c.id ORDER BY last_ts IS NULL, last_ts DESC, c.id DESC"
+        )
+        return [dict(row) for row in rows]
+
+    def measurement_count(self) -> int:
+        """Gibt die Zahl aller gespeicherten Messungen zurück."""
+        return int(self._conn.execute("SELECT COUNT(*) FROM measurements").fetchone()[0])
+
+    def earliest_measurement_ts(self) -> datetime | None:
+        """Gibt den Zeitpunkt der ältesten Messung zurück oder ``None`` ohne Messungen."""
+        row = self._conn.execute("SELECT MIN(ts) FROM measurements").fetchone()
+        return from_iso(row[0]) if row[0] else None
+
     # --- Schreiben --------------------------------------------------------------
 
     def context_id_for(self, context: NetworkContext, seen_at: datetime) -> int:
