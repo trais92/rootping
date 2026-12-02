@@ -17,7 +17,7 @@ from rootping.platform import windows  # noqa: E402 - erst nach der Plattform-Pr
 
 
 def test_ipaddr_roundtrip() -> None:
-    for address in ["127.0.0.1", "192.168.178.1", "1.2.3.4", "255.255.255.255"]:
+    for address in ["127.0.0.1", "192.168.1.1", "1.2.3.4", "255.255.255.255"]:
         assert windows.from_ipaddr(windows.to_ipaddr(address)) == address
 
 
@@ -62,7 +62,7 @@ def test_adapter_list_matches_best_route() -> None:
     [
         (6, "Intel(R) Ethernet Connection", False),
         (71, "Intel(R) Wi-Fi 6 AX201", False),
-        (53, "NordLynx Tunnel", True),
+        (53, "wg0", True),
         (6, "TAP-Windows Adapter V9", True),
     ],
 )

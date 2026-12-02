@@ -23,7 +23,7 @@ class NetworkContext:
     ohne Netzwechsel ändern können.
 
     Attributes:
-        gateway: IPv4-Adresse des Heimrouters, z. B. ``"192.168.178.1"``. Bei
+        gateway: IPv4-Adresse des Heimrouters, z. B. ``"192.168.1.1"``. Bei
             aktivem VPN ist das der Router im lokalen Netz, nicht das VPN-Gateway.
         interface: Lesbarer Name der Netzwerkkarte zum Heimrouter, z. B. ``"Ethernet 2"``.
         vpn: Name des VPN-Adapters, über den der Internetverkehr läuft, oder ``""``.
@@ -33,7 +33,7 @@ class NetworkContext:
         host: Name des Rechners, auf dem RootPing läuft (z. B. PC oder Laptop).
             ``""`` = unbekannt (alte Daten).
         local_ip: Eigene IPv4-Adresse auf dem Weg zum Heimrouter, z. B.
-            ``"192.168.178.45"``. ``""`` = unbekannt.
+            ``"192.168.1.45"``. ``""`` = unbekannt.
 
     Rechnername und eigene IP gehören zum Kontext:
     So ist bei jeder Messung klar, auf welchem Gerät und in welcher Umgebung sie
@@ -53,7 +53,7 @@ class Interface:
     """Rohdaten einer Netzwerkkarte, wie sie das Betriebssystem-Modul ermittelt.
 
     Attributes:
-        name: Lesbarer Name, z. B. ``"Ethernet 2"``, ``"wlan0"``, ``"NordLynx"``.
+        name: Lesbarer Name, z. B. ``"Ethernet 2"``, ``"wlan0"``, ``"wg0"``.
         gateway: IPv4-Adresse des Standard-Gateways dieser Karte oder ``None``.
         metric: Je kleiner, desto bevorzugt (Routing-Metrik).
         is_tunnel: Ob es ein VPN- bzw. Tunnel-Adapter ist.

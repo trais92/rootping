@@ -161,7 +161,7 @@ _IF_OPER_STATUS_UP = 1
 _IF_TYPE_LOOPBACK = 24
 
 # Adaptertypen (ipifcons.h), die Tunnel sind: PPP (23), "proprietär virtuell"
-# (53: NordLynx, WireGuard, Wintun) und Tunnel (131).
+# (53: WireGuard, Wintun) und Tunnel (131).
 _TUNNEL_IF_TYPES = frozenset({23, 53, 131})
 # Wörter in der Beschreibung von Tunnel-Adaptern, die sich als Ethernet ausgeben.
 _TUNNEL_WORDS = ("tap-windows", "wintun", "wireguard", "openvpn", "vpn")
@@ -223,7 +223,7 @@ def to_ipaddr(address: str) -> int:
     erzeugt genau das, egal auf welcher CPU.
 
     Args:
-        address: IPv4-Adresse, z. B. ``"192.168.178.1"``.
+        address: IPv4-Adresse, z. B. ``"192.168.1.1"``.
 
     Returns:
         Die Adresse als ``IPAddr``.
@@ -386,7 +386,7 @@ def list_interfaces() -> tuple[list[Interface], dict[int, str]]:
 def is_tunnel(if_type: int, description: str) -> bool:
     """Prüft, ob ein Adapter ein VPN- bzw. Tunnel-Adapter ist.
 
-    Erkannt am Adaptertyp (z. B. 53 bei NordLynx, WireGuard und Wintun) oder,
+    Erkannt am Adaptertyp (z. B. 53 bei WireGuard und Wintun) oder,
     für TAP-Adapter von OpenVPN, die sich als Ethernet ausgeben, an der
     Beschreibung.
 

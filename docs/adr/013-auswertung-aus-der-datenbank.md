@@ -1,6 +1,6 @@
 # ADR-013: Auswertung liest aus der Datenbank, live und nachträglich mit demselben Code
 
-- **Status:** vorgeschlagen
+- **Status:** angenommen (02.12.2026)
 - **Datum:** 2026-11-29
 
 ## Kontext

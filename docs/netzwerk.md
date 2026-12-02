@@ -6,22 +6,22 @@
 
 Vor jeder Messrunde fragt RootPing das Betriebssystem: Welche Netzwerkkarten gibt es, welche hat einen Router, welche ist ein VPN, und über welche Karte läuft der Internetverkehr gerade? Daraus entsteht ein **Netzwerk-Kontext** (`NetworkContext`):
 
-| Feld | Beispiel ohne VPN | Beispiel mit NordVPN |
+| Feld | Beispiel ohne VPN | Beispiel mit VPN |
 |---|---|---|
-| `gateway` (Heimrouter) | `192.168.178.1` | `192.168.178.1` (nicht das VPN-Gateway `10.5.0.1`) |
+| `gateway` (Heimrouter) | `192.168.1.1` | `192.168.1.1` (nicht das VPN-Gateway `10.5.0.1`) |
 | `interface` (Karte zum Heimrouter) | `Ethernet 2` | `Ethernet 2` |
-| `vpn` (VPN-Karte oder leer) | `""` | `NordLynx` |
-| `dns_servers` (DNS der aktiven Karte) | `192.168.178.1` | DNS-Server von NordVPN |
+| `vpn` (VPN-Karte oder leer) | `""` | `wg0` |
+| `dns_servers` (DNS der aktiven Karte) | `192.168.1.1` | DNS-Server des VPN-Diensts, z. B. `10.5.0.2` |
 
 `ping_gateway` pingt immer den **Heimrouter**, auch bei aktivem VPN. So bleibt die Frage „Ist mein WLAN/LAN in Ordnung?“ beantwortbar, egal ob ein VPN läuft.
 
 ## Warum das nötig ist (Befund aus dem Windows-Test)
 
-Im ersten Windows-Test mit aktivem NordVPN nahm RootPing den Weg, den Windows für Pakete ins Internet wählt. Das war der NordLynx-Tunnel. Folgen:
+Im ersten Windows-Test mit aktivem VPN nahm RootPing den Weg, den Windows für Pakete ins Internet wählt. Das war der VPN-Tunnel. Folgen:
 
-1. Als „Router“ erschien das VPN-Gateway `10.5.0.1` statt der FritzBox. Gemessen wurde also der VPN-Tunnel, nicht das Heimnetz.
+1. Als „Router“ erschien das VPN-Gateway `10.5.0.1` statt des Heimrouters. Gemessen wurde also der VPN-Tunnel, nicht das Heimnetz.
 2. Der Adapter hieß `iftype53_32769` (interner Windows-Name) statt eines lesbaren Namens.
-3. Alle DNS-Ziele meldeten `timeout`, weil NordVPN DNS-Anfragen an fremde Server blockiert. Das wäre ein dauerhafter Fehlalarm gewesen.
+3. Alle DNS-Ziele meldeten `timeout`, weil der VPN-Dienst DNS-Anfragen an fremde Server blockiert. Das wäre ein dauerhafter Fehlalarm gewesen.
 
 ## Die Regeln (`choose_network`)
 
@@ -42,7 +42,7 @@ Zwei Kontexte gelten als gleich, wenn Router, Karte und VPN gleich sind. Die DNS
 |---|---|
 | Karten, lesbarer Name (`FriendlyName`, z. B. „Ethernet 2“), Typ, Gateway, DNS-Server, Metrik | `GetAdaptersAddresses` aus `Iphlpapi.dll` |
 | Aktive Karte | `GetBestRoute` zu `1.1.1.1` (es wird kein Paket gesendet) |
-| Tunnel? | Adaptertyp 53 (`IF_TYPE_PROP_VIRTUAL`: NordLynx, WireGuard, Wintun), 23 (PPP), 131 (Tunnel), oder die Beschreibung enthält z. B. „TAP-Windows“, „WireGuard“, „OpenVPN“, „VPN“ (TAP-Adapter geben sich als Ethernet aus) |
+| Tunnel? | Adaptertyp 53 (`IF_TYPE_PROP_VIRTUAL`: WireGuard, Wintun), 23 (PPP), 131 (Tunnel), oder die Beschreibung enthält z. B. „TAP-Windows“, „WireGuard“, „OpenVPN“, „VPN“ (TAP-Adapter geben sich als Ethernet aus) |
 
 Nur Karten mit Status „verbunden“ zählen, Loopback wird ignoriert. Beides braucht keine Adminrechte.
 
@@ -60,7 +60,7 @@ Alles ohne Unterprozess und ohne root.
 
 ## Was das für die Messungen heißt
 
-- **`ping_gateway`** pingt den Heimrouter. Manche VPNs verbieten den Zugriff aufs lokale Netz (bei NordVPN: Einstellung „Im lokalen Netzwerk unsichtbar“). Dann meldet `ping_gateway` Verlust, solange das VPN läuft. Das ist dann eine Einstellung, keine Störung; in `rootping check` sieht man es sofort.
+- **`ping_gateway`** pingt den Heimrouter. Manche VPNs verbieten den Zugriff aufs lokale Netz (oft eine Einstellung wie „Im lokalen Netzwerk unsichtbar“). Dann meldet `ping_gateway` Verlust, solange das VPN läuft. Das ist dann eine Einstellung, keine Störung; in `rootping check` sieht man es sofort.
 - **`ping_internet`** läuft bei aktivem VPN durch den Tunnel und misst damit die Verbindung inklusive VPN.
 - **`dns_lookup`** misst bei aktivem VPN standardmäßig nur den VPN-DNS ([dns.md](dns.md#vpn)).
 - **`rootping check`** zeigt Gerät, eigene IP, Router, Karte, VPN und DNS-Server an; **`rootping status`** zeigt Gerät und Netz der letzten Messung.

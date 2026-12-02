@@ -15,7 +15,7 @@ als Adresse gespeichert. Ob eine Zeile den Router-DNS betrifft, erkennt man am
 Vergleich mit ``network_contexts.gateway``. Zeigen zwei Ziele auf dieselbe
 Adresse, wird sie nur einmal gemessen.
 
-**VPN:** Viele VPNs (z. B. NordVPN) blockieren DNS-Anfragen an fremde Server.
+**VPN:** Viele VPN-Dienste blockieren DNS-Anfragen an fremde Server.
 Router und ``1.1.1.1`` würden dann jede Runde ``timeout`` melden, obwohl
 alles funktioniert. Deshalb wird bei aktivem VPN standardmäßig nur ``system``
 gemessen (``only_system_with_vpn``). Hintergrund: ``docs/dns.md`` und ADR-012.

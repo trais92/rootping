@@ -12,7 +12,7 @@ from rootping.storage import EventType, Storage
 from tests.labsim import SCENARIOS, T0, LabSimulator
 
 SETTINGS = Settings()
-HOME = NetworkContext("192.168.1.1", "eth0", vpn="NordLynx")
+HOME = NetworkContext("192.168.1.1", "eth0", vpn="wg0")
 
 
 def analyzer(storage: Storage, sink: object, notices: list[Notice] | None = None) -> Analyzer:
@@ -74,7 +74,7 @@ def test_live_mode_stores_incident_and_rule_diagnosis(storage: Storage) -> None:
     [diag] = storage.diagnoses(inc.id)
     assert diag.source is Source.RULES
     assert diag.layer is Layer.PROVIDER
-    assert "VPN (NordLynx)" in diag.cause  # Kontext mit VPN aus der Datenbank
+    assert "VPN (wg0)" in diag.cause  # Kontext mit VPN aus der Datenbank
     assert diag.evidence
     assert diag.duration_ms >= 0
     assert sorted(n.kind for n in notices) == ["closed", "diagnosed", "opened"]

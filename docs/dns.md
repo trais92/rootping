@@ -21,7 +21,7 @@ Alle 30 Sekunden fragt `dns_lookup` jeden eingestellten DNS-Server einmal nach d
 
 ## VPN
 
-Viele VPNs (z. B. NordVPN) lassen DNS-Anfragen nur an ihre eigenen Server durch. Router-DNS und `1.1.1.1` meldeten im Windows-Test deshalb jede Runde `timeout`, obwohl alles funktionierte. Darum gilt:
+Viele VPN-Dienste lassen DNS-Anfragen nur an ihre eigenen Server durch. Router-DNS und `1.1.1.1` meldeten im Windows-Test deshalb jede Runde `timeout`, obwohl alles funktionierte. Darum gilt:
 
 - Ist ein VPN aktiv ([netzwerk.md](netzwerk.md)), misst `dns_lookup` nur `system`, also den DNS-Server des VPN.
 - Abschalten mit `only_system_with_vpn = false`, falls das eigene VPN fremde DNS-Server erlaubt.

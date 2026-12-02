@@ -40,9 +40,9 @@ flowchart TD
 ## Ausgabe in der Konsole
 
 ```
-ping_gateway   192.168.178.1   ø    2.3 ms  max    4.0 ms  Verlust   0.0 %  Jitter    0.8 ms
+ping_gateway   192.168.1.1   ø    2.3 ms  max    4.0 ms  Verlust   0.0 %  Jitter    0.8 ms
 ping_internet  1.1.1.1         ø   14.1 ms  max   31.0 ms  Verlust  10.0 %  Jitter    3.2 ms
-dns_lookup     192.168.178.1   ø   11.0 ms
+dns_lookup     192.168.1.1   ø   11.0 ms
 dns_lookup     1.1.1.1         FEHLER: timeout
 ```
 

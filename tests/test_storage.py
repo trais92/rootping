@@ -51,7 +51,7 @@ def test_wal_mode_is_active(tmp_path: Path) -> None:
 
 
 def test_save_and_read_measurement(storage: Storage) -> None:
-    ctx = storage.context_id_for(NetworkContext("192.168.178.1", "eth0"), TS)
+    ctx = storage.context_id_for(NetworkContext("192.168.1.1", "eth0"), TS)
     storage.save_measurements([result()], ctx)
     [row] = storage.recent_measurements()
     assert row["ts"] == "2026-11-27T10:00:00.123Z"
@@ -66,7 +66,7 @@ def test_measurement_without_network_has_no_context(storage: Storage) -> None:
 
 
 def test_known_network_reuses_context(storage: Storage) -> None:
-    home = NetworkContext("192.168.178.1", "eth0")
+    home = NetworkContext("192.168.1.1", "eth0")
     first = storage.context_id_for(home, TS)
     other = storage.context_id_for(NetworkContext("10.8.0.1", "tun0"), TS)
     assert storage.context_id_for(home, TS) == first != other
@@ -141,7 +141,7 @@ def make_diagnosis(incident_id: int) -> Diagnosis:
 
 
 def test_incident_roundtrip(storage: Storage) -> None:
-    ctx = storage.context_id_for(NetworkContext("192.168.178.1", "eth0"), TS)
+    ctx = storage.context_id_for(NetworkContext("192.168.1.1", "eth0"), TS)
     incident_id = storage.open_incident(TS, {"probe": "ping_internet", "rule": "anhaltend"}, ctx)
     [open_one] = storage.open_incidents()
     assert open_one.id == incident_id
@@ -210,8 +210,8 @@ def test_reading_events_for_analysis(storage: Storage) -> None:
 
 
 def test_context_lookup(storage: Storage) -> None:
-    ctx = storage.context_id_for(NetworkContext("192.168.178.1", "Ethernet 2", "NordLynx"), TS)
-    assert storage.context(ctx) == NetworkContext("192.168.178.1", "Ethernet 2", "NordLynx")
+    ctx = storage.context_id_for(NetworkContext("192.168.1.1", "Ethernet 2", "wg0"), TS)
+    assert storage.context(ctx) == NetworkContext("192.168.1.1", "Ethernet 2", "wg0")
     assert storage.context(None) is None
     assert storage.context(999) is None
 
@@ -235,8 +235,8 @@ def test_old_database_is_migrated_and_keeps_its_measurements(tmp_path: Path) -> 
 
 
 def test_context_keeps_host_and_local_ip(storage: Storage) -> None:
-    laptop = NetworkContext("192.168.178.1", "WLAN", host="LAPTOP", local_ip="192.168.178.50")
-    pc = NetworkContext("192.168.178.1", "WLAN", host="PC", local_ip="192.168.178.20")
+    laptop = NetworkContext("192.168.1.1", "WLAN", host="LAPTOP", local_ip="192.168.1.50")
+    pc = NetworkContext("192.168.1.1", "WLAN", host="PC", local_ip="192.168.1.20")
     a = storage.context_id_for(laptop, TS)
     b = storage.context_id_for(pc, TS)
     assert a != b  # gleiches Netz, anderes Gerät = anderer Kontext
@@ -253,7 +253,7 @@ def test_device_migration_keeps_context_ids_and_references(tmp_path: Path) -> No
         conn.executescript(f"{sql}\nPRAGMA user_version = {number};")
     conn.execute(
         "INSERT INTO network_contexts (id, gateway, interface, vpn, first_seen) "
-        "VALUES (7, '192.168.178.1', 'Ethernet', '', '2026-11-28T10:00:00.000Z')"
+        "VALUES (7, '192.168.1.1', 'Ethernet', '', '2026-11-28T10:00:00.000Z')"
     )
     conn.execute(
         "INSERT INTO measurements (ts, probe, target, ok, latency_ms, context_id) "
@@ -264,7 +264,7 @@ def test_device_migration_keeps_context_ids_and_references(tmp_path: Path) -> No
     with Storage.open(path) as migrated:
         assert migrated.schema_version() == len(load_migrations())
         assert migrated.recent_measurements()[0]["context_id"] == 7
-        assert migrated.context(7) == NetworkContext("192.168.178.1", "Ethernet")
+        assert migrated.context(7) == NetworkContext("192.168.1.1", "Ethernet")
         # Fremdschlüssel gelten nach der Migration wieder.
         with pytest.raises(sqlite3.IntegrityError):
             migrated.save_measurements([result()], 999)

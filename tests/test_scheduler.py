@@ -10,7 +10,7 @@ from rootping.scheduler import Scheduler
 from rootping.storage import Storage
 from tests.conftest import FakeProbe, FakeSettings
 
-HOME = NetworkContext("192.168.178.1", "eth0")
+HOME = NetworkContext("192.168.1.1", "eth0")
 
 
 def make(storage: Storage, *probes: FakeProbe, route=lambda: HOME, **kwargs) -> Scheduler:

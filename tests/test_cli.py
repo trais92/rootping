@@ -100,7 +100,7 @@ def test_check_reports_router_and_test_pings(tmp_path: Path) -> None:
 def test_check_explains_vpn_and_blocked_test_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    vpn = NetworkContext("192.168.1.1", "Ethernet 2", vpn="NordLynx", dns_servers=("10.5.0.2",))
+    vpn = NetworkContext("192.168.1.1", "Ethernet 2", vpn="wg0", dns_servers=("10.5.0.2",))
     monkeypatch.setattr(rootping.platform, "current_network", lambda: vpn)
 
     async def blocked(server: str, name: str, timeout: float, port: int = 53) -> float:
@@ -109,7 +109,7 @@ def test_check_explains_vpn_and_blocked_test_name(
     monkeypatch.setattr(rootping.net.dns_query, "query", blocked)
     result = runner.invoke(cli.app, ["check", "--config", str(write_config(tmp_path))])
     assert result.exit_code == 0, result.output
-    assert "VPN:           aktiv über NordLynx" in result.output
+    assert "VPN:           aktiv über wg0" in result.output
     assert "DNS-Server:    10.5.0.2" in result.output
     assert "10.5.0.2" in result.output.split("Test-DNS")[1]
     assert "WARNUNG" in result.output

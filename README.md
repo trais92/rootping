@@ -20,6 +20,8 @@ uv run rootping status  # aktueller Stand und letzte Störungen
 uv run rootping analyze --since 7d   # Erkennung über alte Daten nachspielen (speichert nichts)
 ```
 
+Entwickelt wird mit Python 3.15 (`.python-version`), unterstützt wird ab 3.14. Kann uv Python 3.15 nicht installieren, funktioniert alles auch mit 3.14: `uv sync --python 3.14`, danach `uv run --python 3.14 rootping …`.
+
 ## Voraussetzungen
 
 - **Windows:** keine Adminrechte nötig, Ping läuft über die eingebaute Windows-ICMP-API wie bei `ping.exe`.

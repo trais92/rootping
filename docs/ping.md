@@ -63,9 +63,11 @@ allow_hostnames = true
 - Windows liefert **ganze Millisekunden**; unter 1 ms erscheint 0 (wie „<1ms“ bei `ping.exe`). Im Heimnetz antwortet der Router meist in unter 1 ms. Unter Windows stehen bei `ping_gateway` deshalb oft `0.0 ms` und Jitter `0.0`. Das ist kein Fehler, sondern die Auflösung der Windows-Schnittstelle (im Windows-Test bestätigt). Für Spiele relevante Werte (ab einigen ms) sind davon nicht betroffen. Unter Linux misst RootPing auf Mikrosekunden genau.
 - Der Router wird mit `GetAdaptersAddresses` und `GetBestRoute` ermittelt, auch bei aktivem VPN der Heimrouter ([netzwerk.md](netzwerk.md)).
 
-### Test ohne Adminrechte (offener Punkt aus Sprint 0)
+### Test ohne Adminrechte
 
-Die GitHub-Windows-Runner laufen als Administrator. Die CI beweist also, dass der Code funktioniert, aber nicht, dass er **ohne** Admin funktioniert. Das prüft dieser Test auf einem normalen Windows-Konto:
+**Erledigt am 27.11.2026:** Auf einem normalen Windows-Konto ohne Adminrechte lieferte `rootping check` Antwortzeiten für Router, 1.1.1.1 und DNS. ADR-006 ist damit bestätigt.
+
+Die GitHub-Windows-Runner laufen als Administrator. Die CI beweist also, dass der Code funktioniert, aber nicht, dass er **ohne** Admin funktioniert. Auf einem neuen Rechner lässt sich das so wiederholen:
 
 ```powershell
 # In einem normalen PowerShell-Fenster (NICHT „Als Administrator ausführen“)
@@ -75,7 +77,7 @@ uv sync
 uv run rootping check
 ```
 
-Erwartet: `Ping-Rechte: OK`, der Router mit Adresse und Netzwerkkarte, VPN und DNS-Server, je drei Antwortzeiten für Router und 1.1.1.1 sowie DNS-Antwortzeiten. Kommen dort Zahlen, ist ADR-006 bestätigt und das Risiko im Projektplan erledigt.
+Erwartet: `Ping-Rechte: OK`, der Router mit Adresse und Netzwerkkarte, VPN und DNS-Server, je drei Antwortzeiten für Router und 1.1.1.1 sowie DNS-Antwortzeiten. Kommen dort Zahlen, funktioniert der Ping ohne Adminrechte.
 
 ## Linux: Ping-Socket des Kernels
 

@@ -1,6 +1,6 @@
 # RootPing – Projektplan (Lite-Version)
 
-> Stand: 26.11.2026 · Entwurf für Sprint 0 · ersetzt den ursprünglichen „layerwatch“-Plan
+> Erstellt 26.11.2026 in Sprint 0 · zuletzt aktualisiert 02.12.2026 (nach Sprint 2)
 > Umfang: 5 Sprints à 1 Woche, ca. 10 Stunden pro Sprint, plus Sprint 0 (Theorie)
 
 **Pitch:** *„Mein Agent findet heraus, warum dein Internet hakt, und ich habe gemessen, wie oft er recht hat.“*
@@ -133,7 +133,7 @@ flowchart LR
 | Messungen | Ping: Windows-ICMP-API (`ctypes`) bzw. Linux-Ping-Socket (`icmplib`), fester 1-s-Takt; DNS: `dnspython` | Ping ohne Admin auf beiden Systemen, präzise DNS-Fehlerarten (ADR-006) |
 | Konfiguration | TOML, geprüft mit `pydantic-settings` | Fehler fallen beim Start auf (ADR-010) |
 | Speicherung | SQLite (Standardbibliothek) | Keine Installation, eine Datei |
-| CLI | `typer` | `rootping run`, `rootping status`, `rootping diagnose` |
+| CLI | `typer` | `rootping run`, `check`, `status`, `analyze` (später `trace`) |
 | KI | Anthropic Python SDK 2.x, Messages API mit eigener Agent-Schleife, Modell konfigurierbar | Tool Use, strukturierte Ausgabe, voll erklärbar (ADR-008) |
 | MCP | Offizielles MCP Python SDK 2.x, nur stdio, nur lesend | Werkzeuge wiederverwenden (ADR-009) |
 | Labor | Docker Compose + `tc netem` | Reproduzierbare Störungen |
@@ -153,7 +153,7 @@ flowchart LR
 | 4 | KI-Diagnose | Claude-Agent mit Werkzeugen und Limits, Traceroute auf Anfrage, MCP-Server |
 | 5 | Beweisen | Auswertung (Tabelle + Konfusionsmatrix), README mit Demo, Puffer |
 
-**Stand Sprint 1 (27.11.2026):** Gerüst, CI (Windows + Linux × Python 3.14 + 3.15), alle drei Messungen, SQLite und `rootping run` sind umgesetzt (PR #3), dazu `rootping check` für den Windows-Test ohne Admin. Offen: dieser Test auf einem echten Windows-Rechner ([ping.md](ping.md#test-ohne-adminrechte-offener-punkt-aus-sprint-0)). Überblick über den Code: [architektur.md](architektur.md).
+**Stand Sprint 1 (27.11.2026):** Gerüst, CI (Windows + Linux × Python 3.14 + 3.15), alle drei Messungen, SQLite und `rootping run` sind umgesetzt (PR #3), dazu `rootping check` für den Windows-Test ohne Admin. Dieser Test lief am 27.11.2026 auf einem Windows-Rechner ohne Adminrechte erfolgreich ([ping.md](ping.md#test-ohne-adminrechte)). Überblick über den Code: [architektur.md](architektur.md).
 
 **Windows kostet etwa 4–6 Stunden extra**, vor allem in Sprint 1 (zweites CI-System, Gateway-Erkennung, Ping-Spike). Deshalb wandert `rootping status` in Sprint 2, und der Puffer in Sprint 5 wird kleiner.
 
@@ -169,7 +169,7 @@ Klassischer Rahmen (dieser Plan, Meilensteine, Risiken, ADRs) plus **Kanban mit 
 
 - **Board:** GitHub Projects mit Spalten *Backlog · Diese Woche · In Arbeit · Fertig*, WIP-Limit 2
 - **Montag (15 Min.):** Wochenziel festlegen, Karten nach „Diese Woche“ ziehen
-- **Sonntag (10 Min.):** kurze Retro mit drei Zeilen (gut / nicht gut / ändern) in `docs/journal.md`
+- **Sonntag (10 Min.):** kurze Retro mit drei Zeilen (gut / nicht gut / ändern) im [Journal](journal.md)
 - **Entscheidungen:** als ADR in `docs/adr/` (kurz: Kontext, Entscheidung, Konsequenzen)
 
 **Definition of Done**
