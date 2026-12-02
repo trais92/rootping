@@ -28,6 +28,7 @@ from rootping.analysis.detector import IncidentSettings
 from rootping.analysis.rules import RulesSettings
 from rootping.probes.dns import DnsSettings
 from rootping.probes.ping import PingGatewaySettings, PingInternetSettings
+from rootping.web.server import WebSettings
 
 APP_NAME = "rootping"
 
@@ -76,6 +77,7 @@ class Settings(BaseSettings):
         thresholds: Schwellen für „auffällig“ pro Messung (``docs/erkennung.md``).
         incidents: Wann eine Störung beginnt und endet.
         rules: Zeitfenster und Grenzen der Regel-Diagnose.
+        web: Adresse, Port und Aktualisierung der Weboberfläche (``rootping web``).
     """
 
     model_config = SettingsConfigDict(
@@ -91,6 +93,7 @@ class Settings(BaseSettings):
     thresholds: ThresholdsSettings = Field(default_factory=ThresholdsSettings)
     incidents: IncidentSettings = Field(default_factory=IncidentSettings)
     rules: RulesSettings = Field(default_factory=RulesSettings)
+    web: WebSettings = Field(default_factory=WebSettings)
 
     @classmethod
     def settings_customise_sources(

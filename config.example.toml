@@ -94,3 +94,10 @@ window_after_seconds  = 60    # ... bis so viele Sekunden nach der auslösenden 
 layer_share           = 0.25  # ab diesem Anteil auffälliger Runden gilt eine Messreihe als gestört
 clean_share           = 0.1   # unter diesem Anteil gilt sie als sauber ("ziel" statt "provider")
 max_evidence          = 5     # so viele einzelne Messungen werden als Beleg gespeichert
+
+# Weboberfläche ("rootping web", docs/weboberflaeche.md). Nur lesend.
+[web]
+host             = "127.0.0.1"  # nur dieser Rechner; "0.0.0.0" macht die Messdaten im ganzen Netz lesbar
+port             = 8765
+refresh_seconds  = 10           # so oft lädt die Oberfläche neue Daten (0 = nie automatisch)
+max_points       = 600          # höchstens so viele Punkte pro Linie im Verlauf
