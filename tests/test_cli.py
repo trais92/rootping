@@ -25,7 +25,9 @@ def fake_network(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
     monkeypatch.setattr(rootping.platform, "echo", echo)
     monkeypatch.setattr(
-        rootping.platform, "current_network", lambda: NetworkContext("192.168.1.1", "eth0")
+        rootping.platform,
+        "current_network",
+        lambda: NetworkContext("192.168.1.1", "eth0", host="TESTPC", local_ip="192.168.1.20"),
     )
     monkeypatch.setattr(rootping.platform, "ping_permission_problem", lambda: None)
 
@@ -88,6 +90,7 @@ def test_check_reports_router_and_test_pings(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert "Ping-Rechte:   OK" in result.output
     assert "192.168.1.1 über eth0" in result.output
+    assert "Gerät:         TESTPC, eigene IP 192.168.1.20" in result.output
     assert "5.0 ms, 5.0 ms, 5.0 ms" in result.output
     assert "Test-DNS" in result.output
     assert "7.0 ms" in result.output
@@ -189,6 +192,7 @@ def test_status_after_a_run_shows_current_state(tmp_path: Path) -> None:
     result = runner.invoke(cli.app, ["status", "--config", str(config)])
     assert result.exit_code == 0, result.output
     assert "Aktueller Stand" in result.output
+    assert "Gerät/Netz:     TESTPC (192.168.1.20), Router 192.168.1.1 über eth0" in result.output
     assert "ping_internet  1.1.1.1         OK" in result.output
     assert "Letzte Stunde" in result.output
     assert "Störungen: bisher keine." in result.output

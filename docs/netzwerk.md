@@ -63,7 +63,18 @@ Alles ohne Unterprozess und ohne root.
 - **`ping_gateway`** pingt den Heimrouter. Manche VPNs verbieten den Zugriff aufs lokale Netz (bei NordVPN: Einstellung „Im lokalen Netzwerk unsichtbar“). Dann meldet `ping_gateway` Verlust, solange das VPN läuft. Das ist dann eine Einstellung, keine Störung; in `rootping check` sieht man es sofort.
 - **`ping_internet`** läuft bei aktivem VPN durch den Tunnel und misst damit die Verbindung inklusive VPN.
 - **`dns_lookup`** misst bei aktivem VPN standardmäßig nur den VPN-DNS ([dns.md](dns.md#vpn)).
-- **`rootping check`** zeigt Router, Karte, VPN und DNS-Server an.
+- **`rootping check`** zeigt Gerät, eigene IP, Router, Karte, VPN und DNS-Server an; **`rootping status`** zeigt Gerät und Netz der letzten Messung.
+
+## Gerät und eigene IP
+
+Seit 01.12.2026 gehören Rechnername und eigene IP zum Kontext (Wunsch von Kai: RootPing läuft auf PC und Laptop, und jede Messung soll zeigen, wo sie entstand). Beides ermittelt `with_device` in `platform/common.py`, gleich für Windows und Linux:
+
+| Was | Wie |
+|---|---|
+| Rechnername (`host`) | `socket.gethostname()` |
+| Eigene IP (`local_ip`) | Ein UDP-Socket wird mit dem Heimrouter „verbunden“ (Port 9, kein Paket). Das System wählt dabei die Absenderadresse; das ist die eigene Adresse im Heimnetz, auch bei aktivem VPN. Klappt das nicht, bleibt sie leer. |
+
+Eine neue eigene IP gilt als Netzwechsel (Ereignis `network_change`), weil sich damit die Umgebung geändert haben kann. Die echten Werte stehen nur in der lokalen Datenbank, nie im Repository.
 
 ## Grenzen
 

@@ -269,9 +269,14 @@ class Storage:
         if context_id is None:
             return None
         row = self._conn.execute(
-            "SELECT gateway, interface, vpn FROM network_contexts WHERE id = ?", (context_id,)
+            "SELECT gateway, interface, vpn, host, local_ip FROM network_contexts WHERE id = ?",
+            (context_id,),
         ).fetchone()
-        return NetworkContext(row["gateway"], row["interface"], row["vpn"]) if row else None
+        if row is None:
+            return None
+        return NetworkContext(
+            row["gateway"], row["interface"], row["vpn"], host=row["host"], local_ip=row["local_ip"]
+        )
 
     def has_incident_tables(self) -> bool:
         """Ob die Tabellen für Störungen und Diagnosen existieren (Schema-Version ab 2).
@@ -315,21 +320,24 @@ class Storage:
         """Gibt die ID des Netzwerk-Kontexts zurück und legt ihn bei Bedarf an.
 
         Args:
-            context: Router, Netzwerkkarte und VPN.
+            context: Router, Netzwerkkarte, VPN, Rechnername und eigene IP.
             seen_at: Zeitpunkt, an dem der Kontext beobachtet wurde (für ``first_seen``).
 
         Returns:
             Die ID in ``network_contexts``.
         """
+        key = (context.gateway, context.interface, context.vpn, context.host, context.local_ip)
         with self._transaction():
             self._conn.execute(
-                "INSERT INTO network_contexts (gateway, interface, vpn, first_seen) "
-                "VALUES (?, ?, ?, ?) ON CONFLICT (gateway, interface, vpn) DO NOTHING",
-                (context.gateway, context.interface, context.vpn, to_iso(seen_at)),
+                "INSERT INTO network_contexts "
+                "(gateway, interface, vpn, host, local_ip, first_seen) VALUES (?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT (gateway, interface, vpn, host, local_ip) DO NOTHING",
+                (*key, to_iso(seen_at)),
             )
             row = self._conn.execute(
-                "SELECT id FROM network_contexts WHERE gateway = ? AND interface = ? AND vpn = ?",
-                (context.gateway, context.interface, context.vpn),
+                "SELECT id FROM network_contexts WHERE gateway = ? AND interface = ? AND vpn = ? "
+                "AND host = ? AND local_ip = ?",
+                key,
             ).fetchone()
         return int(row["id"])
 
@@ -548,10 +556,22 @@ def _migrate(conn: sqlite3.Connection) -> None:
         )
     for number, sql in migrations[current:]:
         log.info("Datenbank-Migration %03d wird eingespielt", number)
-        # Alles in einer Transaktion: Entweder die ganze Migration gilt oder nichts.
+        # Fremdschlüssel-Prüfung aus, damit eine Migration eine Tabelle neu aufbauen
+        # darf (SQLite-Doku „Making Other Kinds Of Table Schema Changes“). Geht nur
+        # außerhalb einer Transaktion. Vor dem COMMIT werden alle Verweise geprüft.
+        conn.execute("PRAGMA foreign_keys = OFF")
         try:
-            conn.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {number};\nCOMMIT;")
-        except sqlite3.Error:
+            # Alles in einer Transaktion: Entweder die ganze Migration gilt oder nichts.
+            conn.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {number};")
+            broken = conn.execute("PRAGMA foreign_key_check").fetchall()
+            if broken:
+                raise MigrationError(
+                    f"Migration {number:03d} hinterlässt {len(broken)} ungültige Verweise."
+                )
+            conn.execute("COMMIT")
+        except sqlite3.Error, MigrationError:
             if conn.in_transaction:
                 conn.execute("ROLLBACK")
             raise
+        finally:
+            conn.execute("PRAGMA foreign_keys = ON")

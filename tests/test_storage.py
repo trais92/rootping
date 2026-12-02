@@ -232,3 +232,39 @@ def test_old_database_is_migrated_and_keeps_its_measurements(tmp_path: Path) -> 
     with Storage.open(path) as migrated:
         assert migrated.has_incident_tables()
         assert migrated.recent_measurements()[0]["latency_ms"] == 20.0
+
+
+def test_context_keeps_host_and_local_ip(storage: Storage) -> None:
+    laptop = NetworkContext("192.168.178.1", "WLAN", host="LAPTOP", local_ip="192.168.178.50")
+    pc = NetworkContext("192.168.178.1", "WLAN", host="PC", local_ip="192.168.178.20")
+    a = storage.context_id_for(laptop, TS)
+    b = storage.context_id_for(pc, TS)
+    assert a != b  # gleiches Netz, anderes Gerät = anderer Kontext
+    assert storage.context_id_for(laptop, TS + timedelta(hours=1)) == a
+    assert storage.context(a) == laptop
+
+
+def test_device_migration_keeps_context_ids_and_references(tmp_path: Path) -> None:
+    # Datenbank mit Schema 2 (Sprint 2) mit Kontext, Messung, Ereignis und Störung,
+    # die alle auf network_contexts verweisen. Migration 003 baut die Tabelle neu.
+    path = tmp_path / "schema2.db"
+    conn = sqlite3.connect(path)
+    for number, sql in load_migrations()[:2]:
+        conn.executescript(f"{sql}\nPRAGMA user_version = {number};")
+    conn.execute(
+        "INSERT INTO network_contexts (id, gateway, interface, vpn, first_seen) "
+        "VALUES (7, '192.168.178.1', 'Ethernet', '', '2026-11-28T10:00:00.000Z')"
+    )
+    conn.execute(
+        "INSERT INTO measurements (ts, probe, target, ok, latency_ms, context_id) "
+        "VALUES ('2026-11-28T10:00:00.000Z', 'ping_internet', '1.1.1.1', 1, 20.0, 7)"
+    )
+    conn.commit()
+    conn.close()
+    with Storage.open(path) as migrated:
+        assert migrated.schema_version() == len(load_migrations())
+        assert migrated.recent_measurements()[0]["context_id"] == 7
+        assert migrated.context(7) == NetworkContext("192.168.178.1", "Ethernet")
+        # Fremdschlüssel gelten nach der Migration wieder.
+        with pytest.raises(sqlite3.IntegrityError):
+            migrated.save_measurements([result()], 999)

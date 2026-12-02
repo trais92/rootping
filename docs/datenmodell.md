@@ -1,9 +1,10 @@
 # Datenmodell
 
-> Sprint 0 · Stand 26.11.2026, ergänzt 27.11.2026 (Sprint 1) und 29.11.2026 (Sprint 2) · gehört zu [projektplan.md](projektplan.md)
+> Sprint 0 · Stand 26.11.2026, ergänzt 27.11.2026 (Sprint 1) 29.11.2026 (Sprint 2) und 01.12.2026 (Gerät im Kontext) · gehört zu [projektplan.md](projektplan.md)
 >
 > **Umgesetzt in Sprint 1** (Migration `001_initial.sql`): `measurements`, `network_contexts`, `events`.
 > **Umgesetzt in Sprint 2** (Migration `002_incidents_diagnoses.sql`): `incidents`, `diagnoses` und ein Index auf `measurements (ts)`. Wie sie gefüllt werden: [erkennung.md](erkennung.md).
+> **Ergänzt am 01.12.2026** (Migration `003_device_in_context.sql`): `network_contexts` merkt sich auch Rechnername und eigene IP.
 > `lab_runs` und `traceroutes` folgen als eigene Migrationen in den Sprints, die sie brauchen.
 
 RootPing speichert alles in **einer SQLite-Datei**. Dieses Dokument beschreibt, welche Tabellen es gibt, warum sie so aussehen und wie man sie später ändert.
@@ -86,9 +87,11 @@ Ein Ping mit teilweisem Verlust ist `ok = 1` ohne `error`; der Verlust steht in 
 | `gateway` | TEXT | `192.168.178.1` | Adresse des Heimrouters, auch bei aktivem VPN |
 | `interface` | TEXT | `Ethernet 2` | Netzwerkkarte zum Heimrouter (lesbarer Name) |
 | `vpn` | TEXT, Standard `''` | `NordLynx` | VPN-Karte, über die der Internetverkehr läuft; leer ohne VPN ([netzwerk.md](netzwerk.md)) |
+| `host` | TEXT, Standard `''` | `LAPTOP-KAI` | Name des Rechners, auf dem RootPing misst; leer = unbekannt (Daten vor Migration 003) |
+| `local_ip` | TEXT, Standard `''` | `192.168.178.45` | Eigene IPv4-Adresse auf dem Weg zum Heimrouter; leer = unbekannt |
 | `first_seen` | TEXT | `2026-11-26T08:00:00Z` | Wann dieser Kontext zum ersten Mal auftrat |
 
-**Festlegung aus Sprint 1:** `(gateway, interface, vpn)` ist eindeutig (ADR-012). Kehrt man in ein bekanntes Netz zurück (z. B. abends wieder ins Heim-WLAN), wird die bestehende Zeile wiederverwendet. So landen alle Messungen aus dem Heimnetz unter einem Kontext.
+**Festlegung aus Sprint 1, erweitert am 01.12.2026:** `(gateway, interface, vpn, host, local_ip)` ist eindeutig (ADR-012). Ursprünglich waren es nur die ersten drei Spalten. Kai misst auf PC und Laptop und möchte bei jeder Messung wissen, auf welchem Gerät und in welcher Umgebung sie entstand. Deshalb gehören Rechnername und eigene IP dazu: Gleiches Netz auf einem anderen Gerät ist ein anderer Kontext, und eine neue eigene IP (z. B. neue Zuteilung durch den Router) ist ein Netzwechsel mit Ereignis. Migration 003 baut die Tabelle dafür neu auf (SQLite kann `UNIQUE` nicht ändern); die IDs und damit alle Verweise bleiben gleich. Kehrt man in ein bekanntes Netz zurück (z. B. abends wieder ins Heim-WLAN), wird die bestehende Zeile wiederverwendet. So landen alle Messungen aus dem Heimnetz unter einem Kontext.
 
 **Warum eine eigene Tabelle?** Gateway und Interface ändern sich selten. Statt sie in jeder Messung zu wiederholen, steht dort nur die Nummer. Ändert sich der Kontext (VPN an, anderes WLAN), entsteht ein Ereignis `network_change` und, falls das Netz neu ist, eine neue Zeile. Die Störungserkennung vergleicht nur Messungen aus demselben Kontext und vermeidet so Fehlalarme.
 

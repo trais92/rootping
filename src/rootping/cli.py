@@ -152,6 +152,7 @@ def check(config: ConfigOption = None) -> None:
     if context is None:
         typer.echo("Router:        nicht gefunden (keine Standardroute, kein Netz?)")
     else:
+        typer.echo(f"Gerät:         {context.host or '?'}, eigene IP {context.local_ip or '?'}")
         typer.echo(f"Router:        {context.gateway} über {context.interface}")
         if context.vpn:
             typer.echo(

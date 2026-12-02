@@ -9,7 +9,7 @@ Kais Windows-Test mit aktivem NordVPN zeigte: Die Router-Erkennung über `GetBes
 ## Entscheidung
 1. **Heimrouter statt VPN-Gateway:** Das Betriebssystem-Modul liefert alle verbundenen Karten (Name, Gateway, Metrik, Tunnel ja/nein, DNS-Server) und die aktive Karte. Eine reine Funktion `choose_network` wählt daraus den Router der bevorzugten Karte **ohne** Tunnel und merkt sich das VPN getrennt (`NetworkContext.vpn`). Regeln: [netzwerk.md](../netzwerk.md).
 2. **Lesbare Namen:** Windows-Karten heißen wie in den Windows-Einstellungen (`FriendlyName` aus `GetAdaptersAddresses`).
-3. **VPN gehört zum Kontext:** `network_contexts` ist eindeutig über `(gateway, interface, vpn)`. VPN an/aus ist ein Netzwechsel.
+3. **VPN gehört zum Kontext:** `network_contexts` ist eindeutig über `(gateway, interface, vpn)`. VPN an/aus ist ein Netzwechsel. *Erweitert am 01.12.2026:* Auch Rechnername (`host`) und eigene IP (`local_ip`) gehören dazu, siehe [datenmodell.md](../datenmodell.md#network_contexts) und Migration 003.
 4. **DNS `system` = DNS der aktiven Karte** (Windows), sonst wie bisher der erste System-DNS.
 5. **Bei aktivem VPN misst `dns_lookup` nur `system`** (Einstellung `only_system_with_vpn = true`, abschaltbar).
 6. **Gesperrte Antworten:** Antwortet ein DNS-Server mit `0.0.0.0`/`127.0.0.1` (Pi-hole o. Ä. sperrt den Testnamen), wird das als Fehlercode `blocked` gespeichert, mit Antwortzeit.

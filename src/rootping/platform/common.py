@@ -7,7 +7,11 @@ Die Betriebssystem-Module liefern nur die Rohdaten. Hintergrund:
 ``docs/netzwerk.md``.
 """
 
-from dataclasses import dataclass, field
+import logging
+import socket
+from dataclasses import dataclass, field, replace
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -26,12 +30,22 @@ class NetworkContext:
         dns_servers: DNS-Server des Adapters, über den der Internetverkehr läuft
             (bei VPN also die des VPN). Leer, wenn das System sie nicht pro
             Adapter liefert (Linux).
+        host: Name des Rechners, auf dem RootPing läuft (z. B. PC oder Laptop).
+            ``""`` = unbekannt (alte Daten).
+        local_ip: Eigene IPv4-Adresse auf dem Weg zum Heimrouter, z. B.
+            ``"192.168.178.45"``. ``""`` = unbekannt.
+
+    Rechnername und eigene IP gehören zum Kontext (Wunsch von Kai, 01.12.2026):
+    So ist bei jeder Messung klar, auf welchem Gerät und in welcher Umgebung sie
+    entstand. Bekommt der Rechner eine neue IP, ist das ein Netzwechsel.
     """
 
     gateway: str
     interface: str
     vpn: str = ""
     dns_servers: tuple[str, ...] = field(default=(), compare=False)
+    host: str = ""
+    local_ip: str = ""
 
 
 @dataclass(frozen=True)
@@ -96,6 +110,42 @@ def choose_network(interfaces: list[Interface], active: str | None) -> NetworkCo
         vpn=vpn,
         dns_servers=dns_source.dns_servers,
     )
+
+
+def with_device(context: NetworkContext) -> NetworkContext:
+    """Ergänzt einen Kontext um Rechnername und eigene IP-Adresse.
+
+    Args:
+        context: Kontext aus :func:`choose_network`.
+
+    Returns:
+        Derselbe Kontext mit ``host`` und ``local_ip``.
+    """
+    return replace(context, host=socket.gethostname(), local_ip=local_address_for(context.gateway))
+
+
+def local_address_for(gateway: str) -> str:
+    """Gibt die eigene IPv4-Adresse zurück, über die der Rechner den Router erreicht.
+
+    Trick ohne Netzverkehr: Ein UDP-Socket wird mit dem Router „verbunden“. Dabei
+    sucht das Betriebssystem nur die Route aus und legt die Absenderadresse fest;
+    es wird kein Paket gesendet. Funktioniert gleich unter Windows und Linux und
+    liefert bei aktivem VPN die Adresse im Heimnetz, weil der Router lokal
+    erreichbar ist.
+
+    Args:
+        gateway: IPv4-Adresse des Routers.
+
+    Returns:
+        Die eigene Adresse oder ``""``, wenn das System keine liefert.
+    """
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect((gateway, 9))  # Port 9 = "discard"; es wird nichts gesendet
+            return str(sock.getsockname()[0])
+    except OSError as err:
+        log.debug("Eigene IP zu %s nicht ermittelbar: %s", gateway, err)
+        return ""
 
 
 class PingPermissionError(RuntimeError):

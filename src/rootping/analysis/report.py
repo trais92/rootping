@@ -109,6 +109,17 @@ def diagnosis_lines(d: Diagnosis, *, details: bool = False) -> list[str]:
     return lines
 
 
+def _place(storage: Storage) -> str:
+    """Beschreibt Gerät und Netz der letzten Messung, z. B. für Daten vom Laptop."""
+    [row] = storage.recent_measurements(limit=1)
+    context = storage.context(row["context_id"])
+    if context is None:
+        return "kein Netz erkannt"
+    device = f"{context.host or '?'} ({context.local_ip or 'IP unbekannt'})"
+    vpn = f", VPN {context.vpn}" if context.vpn else ""
+    return f"{device}, Router {context.gateway} über {context.interface}{vpn}"
+
+
 def status_lines(storage: Storage, thresholds: ThresholdsSettings, now: datetime) -> list[str]:
     """Baut die Ausgabe von ``rootping status``.
 
@@ -125,6 +136,7 @@ def status_lines(storage: Storage, thresholds: ThresholdsSettings, now: datetime
     if last is None:
         return ["Noch keine Messungen gespeichert. Erst 'rootping run' starten."]
     lines.append(f"Letzte Messung: {local(last)} (vor {duration((now - last).total_seconds())})")
+    lines.append(f"Gerät/Netz:     {_place(storage)}")
 
     recent = storage.measurements_between(now - timedelta(minutes=RECENT_MINUTES), now)
     latest: dict[tuple[str, str], Measurement] = {}

@@ -225,4 +225,10 @@ def _describe(context: NetworkContext | None) -> dict[str, str] | None:
     """Wandelt einen Kontext in ein JSON-taugliches Dictionary für Ereignisse um."""
     if context is None:
         return None
-    return {"gateway": context.gateway, "interface": context.interface, "vpn": context.vpn}
+    return {
+        "gateway": context.gateway,
+        "interface": context.interface,
+        "vpn": context.vpn,
+        "host": context.host,
+        "local_ip": context.local_ip,
+    }
