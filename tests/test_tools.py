@@ -62,6 +62,16 @@ def test_overview_shows_every_stream_and_the_incident(db: Storage) -> None:
     assert "loss_pct" in internet.reasons
 
 
+def test_overview_timeline_has_one_symbol_per_round(db: Storage) -> None:
+    overview = tools.get_overview(db, THRESHOLDS, END, lookback_minutes=60)
+
+    for s in overview.streams:
+        assert len(s.timeline) == s.rounds
+        assert set(s.timeline) <= {"c", "a", "u"}
+        assert s.timeline.count("a") == s.anomalous
+        assert s.timeline.count("u") == s.unknown
+
+
 def test_overview_without_measurements(storage: Storage) -> None:
     overview = tools.get_overview(storage, THRESHOLDS, END)
 

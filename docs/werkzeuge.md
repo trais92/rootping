@@ -16,7 +16,7 @@ Live-Werkzeuge, die das Netz jetzt messen (`ping_now`, `dns_lookup_now`), kommen
 
 | Werkzeug | Liefert | Wichtigste Eingaben | Genutzt von |
 |---|---|---|---|
-| `get_overview` | `Overview`: Gerät, Stand je Messreihe, Zähler der letzten Minuten, letzte Störungen | Schwellen, `now`, `lookback_minutes` | Übersicht, Kopfleiste |
+| `get_overview` | `Overview`: Gerät, Stand je Messreihe, Zähler der letzten Minuten, `timeline` (ein Zeichen je Runde: `c` sauber, `a` auffällig, `u` unbekannt), letzte Störungen | Schwellen, `now`, `lookback_minutes` | Übersicht, Kopfleiste |
 | `get_series` | `SeriesResult`: verdichteter Verlauf je Messreihe (Mittel, Spitze, Verlust, Jitter, Fehler), Störungen und Ereignisse im Fenster, Schwellen | Zeitfenster, `max_points` | Verlauf, Diagramme |
 | `get_stream_stats` | `StatisticsResult`: je Messreihe Perzentile p50/p95/p99, Spitzen, Lag-Spitzen über `max_ms`, Verlust, Jitter p95, Anteil sauber | Zeitfenster (höchstens 31 Tage, länger wird gekürzt) | Kennzahlen |
 | `get_heatmap` | `Heatmap`: auffällige Runden nach Wochentag × Stunde in Ortszeit | Zeitfenster (höchstens 31 Tage), `probes` | Kennzahlen |

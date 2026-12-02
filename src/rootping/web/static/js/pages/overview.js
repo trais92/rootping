@@ -22,6 +22,28 @@ export function contextList(ctx) {
   ]);
 }
 
+/**
+ * Zustandsstreifen: jede Runde der letzten Stunde als schmaler Balken, älteste links.
+ * Bei sehr vielen Runden werden benachbarte zusammengefasst; der schlechteste Zustand
+ * gewinnt (auffällig vor unbekannt vor sauber), damit kein Ausreißer verschwindet.
+ * @param {string} timeline  ein Zeichen je Runde: c = sauber, a = auffällig, u = unbekannt
+ */
+export function statusStrip(timeline, maxCells = 90) {
+  const rank = { c: 0, u: 1, a: 2 };
+  const per = Math.max(1, Math.ceil(timeline.length / maxCells));
+  const cells = [];
+  for (let i = 0; i < timeline.length; i += per) {
+    const chunk = timeline.slice(i, i + per);
+    cells.push([...chunk].reduce((worst, x) => (rank[x] > rank[worst] ? x : worst), "c"));
+  }
+  const bad = [...timeline].filter((x) => x === "a").length;
+  return h("div.strip", {
+    role: "img",
+    title: `${bad} von ${timeline.length} Runden auffällig (links älteste, rechts neueste)`,
+    "aria-label": `${bad} von ${timeline.length} Runden auffällig`,
+  }, cells.map((x) => h(`span.s-${x}`)));
+}
+
 /** Diagnosen einer Störung je Quelle (eine Zelle pro Quelle). */
 export function diagnosisCells(incident, sources) {
   return sources.map((source) => {
@@ -86,13 +108,14 @@ export async function render() {
     h("td.num", null, pct(m.loss_pct)),
     h("td.num", null, ms(m.jitter_ms)),
     h("td", null, why ? h("span.why", null, why) : m.error ? `Fehler ${m.error}` : "–"),
+    h("td", null, statusStrip(s.timeline)),
     h("td.num", null, `${s.anomalous} / ${rated}`),
     h("td.small", null, reasons(s.reasons) || "–"));
   });
   root.append(card("Aktueller Stand", "letzte Runde je Messreihe · Klick zeigt die Runden",
     table(["Messreihe", "Zustand", { label: "ø", num: true }, { label: "max", num: true },
       { label: "Verlust", num: true }, { label: "Jitter", num: true }, "Warum auffällig",
-      { label: "auffällig (1 h)", num: true }, "Gründe (1 h)"], rows,
+      "Verlauf (1 h)", { label: "auffällig (1 h)", num: true }, "Gründe (1 h)"], rows,
     "In den letzten 60 Minuten wurde nichts gemessen.")));
 
   const grid = h("div.grid.two");

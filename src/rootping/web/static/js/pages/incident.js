@@ -7,8 +7,8 @@
 import * as api from "../api.js";
 import { card, h, kv } from "../dom.js";
 import {
-  END_REASONS, EVENTS, LAYERS, RULES, SOURCES, duration, incidentBadge, label, layerBadge, num,
-  stream, time, violationText,
+  END_REASONS, EVENTS, LAYERS, RULES, SOURCES, duration, incidentBadge, label, layerBadge,
+  localizeTimes, num, stream, time, violationText,
 } from "../format.js";
 import { link, update } from "../state.js";
 import { measurementTable } from "./measurement-table.js";
@@ -16,6 +16,46 @@ import { contextList } from "./overview.js";
 import { seriesCharts } from "./series-charts.js";
 
 const MAX_ROWS = 1000;
+const STATES = { clean: "sauber", anomalous: "auffällig", unknown: "unbekannt" };
+
+/**
+ * Zeitleiste des Diagnose-Fensters: eine Spur je Messreihe, jede Runde als Strich
+ * an ihrer Zeitposition (rot = auffällig). Senkrechte Marken zeigen Beginn,
+ * Erkennung und Ende der Störung. So sieht man auf einen Blick, welche Messreihe
+ * zuerst kippte und ob Router und Internet gemeinsam betroffen waren.
+ * Klick auf einen Strich springt zur Runde in der Tabelle.
+ */
+function swimlanes(items, detail) {
+  const t0 = Date.parse(detail.window_start);
+  const t1 = Date.parse(detail.window_end);
+  const pos = (iso) => `${Math.min(100, Math.max(0, ((Date.parse(iso) - t0) / Math.max(1, t1 - t0)) * 100))}%`;
+  const lanes = new Map();
+  for (const m of items) {
+    const key = `${m.probe}|${m.target}`;
+    if (!lanes.has(key)) lanes.set(key, []);
+    lanes.get(key).push(m);
+  }
+  const inc = detail.incident;
+  const marks = [
+    ["Beginn", inc.start_ts],
+    ["erkannt", inc.trigger?.detected_ts],
+    ["Ende", inc.end_ts],
+  ].filter(([, ts]) => ts && Date.parse(ts) >= t0 && Date.parse(ts) <= t1);
+  const markEls = () => marks.map(([name, ts]) => h("div.sl-mark", { style: { left: pos(ts) }, title: `${name} ${time(ts)}` }));
+  const rows = [...lanes.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, list]) => h("div.sl-row", null,
+    h("div.sl-label", null, stream(list[0].probe, list[0].target)),
+    h("div.sl-track", null, markEls(), list.map((m) => h(`a.sl-tick.${m.assessment}`, {
+      href: "#",
+      style: { left: pos(m.ts) },
+      title: `${time(m.ts)} · ${STATES[m.assessment] || m.assessment}${m.violations.length ? `: ${m.violations.map((v) => v.text).join(", ")}` : ""}`,
+      onclick: (ev) => { ev.preventDefault(); update({ highlight: m.id, alle: 1 }); },
+    })))));
+  const axis = h("div.sl-row.sl-axis", null, h("div.sl-label"), h("div.sl-track", null,
+    h("span", { style: { left: "0" } }, time(detail.window_start)),
+    h("span.sl-legend", null, marks.length ? `gestrichelt: ${marks.map(([name, ts]) => `${name} ${time(ts, { seconds: true }).split(" ")[1]}`).join(" · ")}` : ""),
+    h("span", { style: { right: "0" } }, time(detail.window_end))));
+  return h("div.swimlanes", null, rows, axis);
+}
 
 /** Karte einer Diagnose; ohne Diagnose ein Platzhalter, der sagt, was fehlt. */
 function diagnosisCard(source, diagnosis) {
@@ -28,7 +68,7 @@ function diagnosisCard(source, diagnosis) {
   }
   const d = diagnosis;
   const evidence = d.evidence.map((e) => h("li", null,
-    e.note,
+    localizeTimes(e.note),
     e.measurement_id ? [" ", h("a", {
       href: "#",
       onclick: (ev) => { ev.preventDefault(); update({ highlight: e.measurement_id, alle: 1 }); },
@@ -60,9 +100,10 @@ export async function render(ctx) {
   const windowRange = { start: detail.window_start, end: detail.window_end };
   const span = (Date.parse(detail.window_end) - Date.parse(detail.window_start)) / 1000;
   const onlyAnomalous = params.get("alle") !== "1";
-  const [chartData, rounds] = await Promise.all([
+  const [chartData, rounds, all] = await Promise.all([
     api.series(windowRange, Math.min(2000, Math.max(50, Math.ceil(span / 10)))),
     api.measurements({ ...windowRange, anomalous: onlyAnomalous, limit: MAX_ROWS }),
+    api.measurements({ ...windowRange, limit: MAX_ROWS }),
   ]);
   const highlight = Number(params.get("highlight")) || null;
 
@@ -96,6 +137,9 @@ export async function render(ctx) {
     const found = inc.diagnoses.filter((d) => d.source === source);
     return diagnosisCard(source, found[found.length - 1]);
   })));
+
+  root.append(card("Zeitleiste", `jede Runde ein Strich, rot = auffällig${all.total > MAX_ROWS ? ` · die neuesten ${MAX_ROWS} von ${all.total} Runden` : ""} · Klick zeigt die Runde`,
+    all.items.length ? swimlanes(all.items, detail) : h("p.muted", null, "Keine Runden im Fenster.")));
 
   root.append(h("h2", { style: { margin: "6px 0 10px" } }, "Messwerte im Diagnose-Fenster"));
   root.append(h("div.grid.two", null,

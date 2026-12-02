@@ -252,6 +252,9 @@ class StreamState(_Out):
         anomalous: Davon auffällig.
         unknown: Davon nicht bewertbar.
         reasons: Wie oft welche Kennzahl auffiel, Fehler als ``error:<code>``.
+        timeline: Bewertung jeder Runde im Rückblick-Zeitraum, älteste zuerst, ein
+            Zeichen pro Runde: ``c`` sauber, ``a`` auffällig, ``u`` nicht bewertbar.
+            Kompakt genug für einen Zustandsstreifen in der Oberfläche.
     """
 
     probe: str
@@ -261,6 +264,7 @@ class StreamState(_Out):
     anomalous: int
     unknown: int
     reasons: dict[str, int]
+    timeline: str = ""
 
 
 class Overview(_Out):

@@ -381,3 +381,33 @@ td .why { color: var(--bad); }
 .hm-legend { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .hm-swatch { width: 16px; height: 12px; border-radius: 2px; display: inline-block; }
 .hm-swatch.none { background: repeating-linear-gradient(135deg, transparent 0 3px, var(--line) 3px 4px); border: 1px solid var(--line); }
+
+/* Zustandsstreifen: eine Zelle je Runde (oder Gruppe von Runden), älteste links. */
+.strip {
+  display: flex;
+  gap: 1px;
+  width: 180px;
+  height: 16px;
+  align-items: stretch;
+}
+.strip span { flex: 1 1 0; min-width: 1px; border-radius: 1px; }
+.strip .s-c { background: color-mix(in oklab, var(--ok) 45%, var(--surface)); }
+.strip .s-a { background: var(--bad); }
+.strip .s-u { background: var(--line); }
+
+/* Zeitleiste im Störungsdetail: eine Spur je Messreihe, Striche an Zeitpositionen. */
+.swimlanes { display: grid; gap: 4px; }
+.sl-row { display: grid; grid-template-columns: minmax(120px, 220px) 1fr; gap: 10px; align-items: center; }
+.sl-label { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-track { position: relative; height: 22px; background: var(--surface-2); border-radius: 4px; }
+.sl-tick { position: absolute; top: 3px; bottom: 3px; width: 3px; margin-left: -1px; border-radius: 1px;
+  background: color-mix(in oklab, var(--ok) 55%, var(--surface)); }
+.sl-tick.anomalous { background: var(--bad); top: 1px; bottom: 1px; }
+.sl-tick.unknown { background: var(--ink-3); opacity: .5; }
+.sl-tick:hover, .sl-tick:focus-visible { outline: 2px solid var(--ink); z-index: 2; }
+.sl-mark { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 2px dashed var(--ink); opacity: .55; }
+.sl-axis .sl-track { background: none; height: 16px; }
+.sl-axis span { position: absolute; font-size: 11px; color: var(--ink-3); white-space: nowrap; transform: translateX(-50%); }
+.sl-axis span:first-child { transform: none; }
+.sl-axis span:last-child { transform: none; }
+.sl-axis span.sl-legend { left: 50%; transform: translateX(-50%); }

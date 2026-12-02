@@ -36,12 +36,60 @@ const PAGES = {
 const USES_RANGE = new Set(["verlauf", "kennzahlen", "messrunden", "netz"]);
 
 const view = document.getElementById("view");
-const state = { settings: null, timer: null, live: true, rendering: false, open: 0 };
+const state = { settings: null, timer: null, live: true, rendering: false, open: 0, title: "RootPing", lastIncident: null, notify: false };
 
 try {
   state.live = localStorage.getItem("rootping-live") !== "0";
+  state.notify = localStorage.getItem("rootping-notify") === "1";
 } catch {
-  // ohne Speicher: Live bleibt an
+  // ohne Speicher: Live bleibt an, Meldungen aus
+}
+
+/** Tab-Titel und Symbol zeigen offene Störungen, auch wenn der Tab im Hintergrund liegt. */
+function showStatusInTab() {
+  document.title = state.open ? `(${state.open}) Störung · ${state.title}` : state.title;
+  const icon = document.querySelector('link[rel="icon"]');
+  const href = state.open ? "/static/favicon-bad.svg" : "/static/favicon.svg";
+  if (icon && icon.getAttribute("href") !== href) icon.setAttribute("href", href);
+}
+
+/** Schalter "Melden": Browser-Meldung bei neuen Störungen (nur nach Zustimmung). */
+function renderNotifyButton() {
+  const button = document.getElementById("notify");
+  if (!("Notification" in window)) {
+    button.hidden = true;
+    return;
+  }
+  const on = state.notify && Notification.permission === "granted";
+  button.classList.toggle("active", on);
+  button.title = Notification.permission === "denied"
+    ? "Meldungen sind im Browser für diese Seite gesperrt"
+    : on ? "Meldet neue Störungen, solange die Seite offen ist (Klick schaltet ab)" : "Bei neuen Störungen eine Browser-Meldung zeigen";
+}
+
+async function toggleNotify() {
+  if (!state.notify && Notification.permission !== "granted") {
+    if ((await Notification.requestPermission()) !== "granted") return renderNotifyButton();
+  }
+  state.notify = !state.notify;
+  try { localStorage.setItem("rootping-notify", state.notify ? "1" : "0"); } catch { /* ohne Speicher */ }
+  renderNotifyButton();
+}
+
+/** Meldet eine Störung, die seit dem letzten Abruf neu begonnen hat. */
+function notifyNewIncident(data) {
+  const newest = data.recent_incidents[0];
+  const seen = state.lastIncident;
+  state.lastIncident = newest?.id ?? 0;
+  if (seen === null || !newest || newest.id <= seen || !newest.is_open) return; // erster Abruf: nur merken
+  if (!state.notify || !("Notification" in window) || Notification.permission !== "granted") return;
+  const t = newest.trigger || {};
+  const note = new Notification(`RootPing: Störung #${newest.id}`, {
+    body: `${t.probe ?? ""} ${t.target ?? ""}`.trim() || "neue Störung erkannt",
+    icon: "/static/favicon-bad.svg",
+    tag: `rootping-${newest.id}`,
+  });
+  note.onclick = () => { window.focus(); location.hash = `#/stoerung/${newest.id}`; };
 }
 
 function renderNav(openIncidents = state.open) {
@@ -93,6 +141,8 @@ async function renderHeader() {
     live.textContent = "";
     live.append(h(`span.dot.${level}`), h("span", null, text));
     state.open = data.incidents_open;
+    notifyNewIncident(data);
+    showStatusInTab();
     renderNav();
     seedColors(data.streams.map((s) => `${s.probe}|${s.target}`));
   } catch (err) {
@@ -116,7 +166,8 @@ async function renderPage(quiet = false) {
     const el = await entry[1].render({ route, settings: state.settings });
     view.replaceChildren(el);
     if (quiet) window.scrollTo(0, scroll);
-    document.title = `${entry[0] ?? `Störung #${route.id}`} – RootPing`;
+    state.title = `${entry[0] ?? `Störung #${route.id}`} – RootPing`;
+    showStatusInTab();
   } catch (err) {
     view.replaceChildren(h("div.banner.warn", null, h("strong", null, "Fehler: "), err.message));
   } finally {
@@ -149,6 +200,8 @@ async function start() {
     try { localStorage.setItem("rootping-live", state.live ? "1" : "0"); } catch { /* ohne Speicher */ }
     schedule();
   });
+  document.getElementById("notify").addEventListener("click", toggleNotify);
+  renderNotifyButton();
   document.getElementById("theme").addEventListener("click", () => {
     const dark = document.documentElement.dataset.theme
       ? document.documentElement.dataset.theme === "dark"

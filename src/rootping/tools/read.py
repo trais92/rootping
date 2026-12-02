@@ -560,10 +560,13 @@ def get_overview(
 
     stats: dict[tuple[str, str], StreamStats] = {}
     latest: dict[tuple[str, str], Measurement] = {}
+    timeline: dict[tuple[str, str], list[str]] = {}
+    symbols = {Assessment.CLEAN: "c", Assessment.ANOMALOUS: "a", Assessment.UNKNOWN: "u"}
     for m in storage.measurements_between(now - timedelta(minutes=lookback_minutes), now):
         state, found = assess(m, thresholds)
         count_round(stats, m, state, found)  # dieselbe Zählung wie bei rootping analyze
         latest[m.stream] = m  # nach Zeit sortiert: die letzte gewinnt
+        timeline.setdefault(m.stream, []).append(symbols[state])
     states = [
         StreamState(
             probe=probe,
@@ -573,6 +576,7 @@ def get_overview(
             anomalous=s.anomalous,
             unknown=s.unknown,
             reasons=dict(s.metrics.most_common()),
+            timeline="".join(timeline[(probe, target)]),
         )
         for (probe, target), s in sorted(stats.items())
     ]

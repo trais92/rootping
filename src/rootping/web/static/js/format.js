@@ -84,6 +84,17 @@ export function time(iso, { year = false, seconds = true } = {}) {
   return d.toLocaleString("de-DE", opts).replace(",", "");
 }
 
+const ISO_IN_TEXT = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g;
+
+/**
+ * Ersetzt Zeitstempel im Text (Speicherformat, UTC) durch Ortszeit.
+ * Beispiel: "um 2026-11-26T11:56:00.123Z: …" → "um 26.11. 12:56:00: …".
+ * Gedacht für Belege der Diagnosen, die als fertiger Text gespeichert sind.
+ */
+export function localizeTimes(text) {
+  return String(text ?? "").replace(ISO_IN_TEXT, (iso) => time(iso));
+}
+
 /** Dauer lesbar, z. B. "45 s", "3 min 30 s", "2 h 05 min", "3 T 4 h". */
 export function duration(seconds) {
   const s = Math.max(0, Math.round(seconds));
