@@ -353,3 +353,31 @@ td .why { color: var(--bad); }
   main { padding: 14px 16px 30px; }
   .grid.two { grid-template-columns: 1fr; }
 }
+
+/* --- Heatmap "Wann hakt es?" ------------------------------------------------- */
+
+.heatmap {
+  display: grid;
+  grid-template-columns: 34px repeat(24, minmax(18px, 1fr));
+  gap: 2px;
+  font-size: 11px;
+  margin: 6px 0 10px;
+  overflow-x: auto;
+}
+.hm-hour { color: var(--ink-3); text-align: left; font-variant-numeric: tabular-nums; }
+.hm-day { color: var(--ink-2); font-weight: 600; align-self: center; }
+.hm-cell {
+  height: 24px;
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.hm-cell.total { margin-top: 4px; }
+.hm-cell.none { background: repeating-linear-gradient(135deg, transparent 0 3px, var(--line) 3px 4px); }
+.hm-legend { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.hm-swatch { width: 16px; height: 12px; border-radius: 2px; display: inline-block; }
+.hm-swatch.none { background: repeating-linear-gradient(135deg, transparent 0 3px, var(--line) 3px 4px); border: 1px solid var(--line); }

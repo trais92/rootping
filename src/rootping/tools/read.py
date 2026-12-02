@@ -38,6 +38,7 @@ from rootping.tools.models import (
     Comparison,
     DiagnosisOut,
     EventOut,
+    Heatmap,
     IncidentComparison,
     IncidentDetail,
     IncidentList,
@@ -48,7 +49,9 @@ from rootping.tools.models import (
     Overview,
     Series,
     SeriesResult,
+    StatisticsResult,
     StreamState,
+    StreamStatistics,
     ViolationOut,
 )
 
@@ -63,6 +66,9 @@ MIN_BUCKET_SECONDS = 10
 
 MAX_SPAN = timedelta(days=366)
 """Längstes Zeitfenster, das ein Werkzeug annimmt."""
+
+MAX_STATS_DAYS = 31
+"""Kennzahlen und Heatmap rechnen über einzelne Runden; längere Fenster werden gekürzt."""
 
 
 # --- Eingaben prüfen ------------------------------------------------------------
@@ -598,17 +604,160 @@ def get_overview(
     )
 
 
+def _percentile(sorted_values: Sequence[float], share: float) -> float | None:
+    """Perzentil nach der Methode „nächster Rang“ (ohne Interpolation, gut erklärbar).
+
+    Args:
+        sorted_values: Aufsteigend sortierte Werte.
+        share: Anteil zwischen 0 und 1, z. B. 0.95.
+
+    Returns:
+        Der kleinste Wert, den mindestens ``share`` aller Werte nicht überschreiten;
+        ``None`` ohne Werte.
+    """
+    if not sorted_values:
+        return None
+    rank = max(1, math.ceil(share * len(sorted_values)))
+    return sorted_values[rank - 1]
+
+
+def _clip(start: datetime, end: datetime) -> tuple[datetime, bool]:
+    """Kürzt den Beginn auf die letzten :data:`MAX_STATS_DAYS` Tage vor ``end``."""
+    earliest = end - timedelta(days=MAX_STATS_DAYS)
+    return (earliest, True) if start < earliest else (start, False)
+
+
+def get_stream_stats(
+    storage: Storage, thresholds: ThresholdsSettings, start: datetime, end: datetime
+) -> StatisticsResult:
+    """Berechnet Kennzahlen je Messreihe: Perzentile, Lag-Spitzen, Verlust, Anteil sauber.
+
+    Args:
+        storage: Nur lesend geöffnete Datenbank.
+        thresholds: Aktuelle Schwellen (für „auffällig“ und „Spitze“).
+        start: Beginn (mit Zeitzone); höchstens :data:`MAX_STATS_DAYS` Tage vor ``end``.
+        end: Ende (mit Zeitzone).
+
+    Returns:
+        Kennzahlen je Messreihe.
+
+    Raises:
+        ValueError: Bei ungültigem Zeitfenster.
+    """
+    _check_window(start, end)
+    start, clipped = _clip(start, end)
+    grouped: dict[tuple[str, str], list[Measurement]] = {}
+    for m in storage.measurements_between(start, end):
+        grouped.setdefault(m.stream, []).append(m)
+
+    rows: list[StreamStatistics] = []
+    for (probe, target), items in sorted(grouped.items()):
+        stats: dict[tuple[str, str], StreamStats] = {}
+        for m in items:
+            state, found = assess(m, thresholds)
+            count_round(stats, m, state, found)
+        counted = stats[(probe, target)]
+        rated = counted.rounds - counted.unknown
+        latency = sorted(m.latency_ms for m in items if m.latency_ms is not None)
+        peaks = [m for m in items if m.max_ms is not None]
+        peak_values = sorted(m.max_ms for m in peaks if m.max_ms is not None)
+        worst = max(peaks, key=lambda m: m.max_ms or 0.0, default=None)
+        limits = thresholds.for_probe(probe)
+        spike_limit = limits.max_ms if limits is not None else None
+        losses = [m.loss_pct for m in items if m.loss_pct is not None]
+        jitter = sorted(m.jitter_ms for m in items if m.jitter_ms is not None)
+        rows.append(
+            StreamStatistics(
+                probe=probe,
+                target=target,
+                rounds=counted.rounds,
+                failed=sum(1 for m in items if not m.ok),
+                anomalous=counted.anomalous,
+                unknown=counted.unknown,
+                clean_share=(rated - counted.anomalous) / rated if rated else None,
+                latency_p50=_percentile(latency, 0.50),
+                latency_p95=_percentile(latency, 0.95),
+                latency_p99=_percentile(latency, 0.99),
+                peak_p95=_percentile(peak_values, 0.95),
+                peak_max=worst.max_ms if worst else None,
+                peak_ts=worst.ts if worst else None,
+                spikes=0 if spike_limit is None else sum(v > spike_limit for v in peak_values),
+                loss_rounds=sum(1 for v in losses if v > 0),
+                loss_avg=sum(losses) / len(losses) if losses else None,
+                jitter_p95=_percentile(jitter, 0.95),
+            )
+        )
+    return StatisticsResult(start=start, end=end, clipped=clipped, streams=rows)
+
+
+def get_heatmap(
+    storage: Storage,
+    thresholds: ThresholdsSettings,
+    start: datetime,
+    end: datetime,
+    *,
+    probes: Sequence[str] = ("ping_gateway", "ping_internet", "dns_lookup"),
+) -> Heatmap:
+    """Zählt auffällige Runden nach Wochentag und Stunde in der Ortszeit des Rechners.
+
+    Zeigt Muster wie „abends ab 20 Uhr hakt es“ (viele Nutzer im Netz des
+    Providers) oder „nur werktags tagsüber“ (Störquelle im Haus).
+
+    Args:
+        storage: Nur lesend geöffnete Datenbank.
+        thresholds: Aktuelle Schwellen.
+        start: Beginn (mit Zeitzone); höchstens :data:`MAX_STATS_DAYS` Tage vor ``end``.
+        end: Ende (mit Zeitzone).
+        probes: Welche Messarten zählen (Standard: alle).
+
+    Returns:
+        Zwei 7×24-Tabellen: bewertbare und auffällige Runden.
+
+    Raises:
+        ValueError: Bei ungültigem Zeitfenster oder leerer Auswahl.
+    """
+    _check_window(start, end)
+    if not probes:
+        raise ValueError("Mindestens eine Messart wählen.")
+    start, clipped = _clip(start, end)
+    rounds = [[0] * 24 for _ in range(7)]
+    anomalous = [[0] * 24 for _ in range(7)]
+    wanted = set(probes)
+    for m in storage.measurements_between(start, end):
+        if m.probe not in wanted:
+            continue
+        state, _ = assess(m, thresholds)
+        if state is Assessment.UNKNOWN:
+            continue
+        local = m.ts.astimezone()
+        rounds[local.weekday()][local.hour] += 1
+        if state is Assessment.ANOMALOUS:
+            anomalous[local.weekday()][local.hour] += 1
+    offset = end.astimezone().utcoffset() or timedelta(0)
+    return Heatmap(
+        start=start,
+        end=end,
+        clipped=clipped,
+        probes=sorted(wanted),
+        utc_offset_minutes=int(offset.total_seconds() // 60),
+        rounds=rounds,
+        anomalous=anomalous,
+    )
+
+
 __all__ = [
     "MAX_LIMIT",
     "compare_diagnoses",
     "get_diagnoses",
     "get_events",
+    "get_heatmap",
     "get_incident",
     "get_measurements",
     "get_network_context",
     "get_overview",
     "get_rule_diagnosis",
     "get_series",
+    "get_stream_stats",
     "list_incidents",
     "list_network_contexts",
 ]

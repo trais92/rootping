@@ -16,6 +16,7 @@ from rootping.analysis.model import Diagnosis, Layer, Source
 from rootping.config import Settings
 from rootping.service import build_analyzer, build_probes
 from rootping.storage import Storage
+from rootping.tools.read import MAX_STATS_DAYS
 from tests.labsim import INTERNET, ROUTER, SCENARIOS, T0, LabSimulator
 
 THRESHOLDS = ThresholdsSettings()
@@ -193,3 +194,54 @@ def test_models_serialize_to_json(db: Storage) -> None:
 
     assert isinstance(data["now"], str)
     assert data["now"].endswith("Z")
+
+
+def test_stream_stats_percentiles_and_loss(db: Storage) -> None:
+    result = tools.get_stream_stats(db, THRESHOLDS, T0, END)
+
+    assert not result.clipped
+    internet = next(s for s in result.streams if s.probe == "ping_internet")
+    assert internet.rounds == TOTAL_S // 10
+    assert internet.latency_p50 is not None
+    assert internet.latency_p95 is not None
+    assert internet.latency_p50 <= internet.latency_p95 <= (internet.latency_p99 or 0)
+    assert internet.loss_rounds > 0  # 5 % Verlust beim Provider
+    assert internet.clean_share is not None
+    assert internet.clean_share < 1
+    assert internet.peak_ts is not None
+    dns = next(s for s in result.streams if s.probe == "dns_lookup")
+    assert dns.peak_max is None  # DNS hat keine Einzel-Antworten
+    assert dns.spikes == 0
+
+
+def test_percentile_nearest_rank() -> None:
+    from rootping.tools.read import _percentile  # pyright: ignore[reportPrivateUsage]
+
+    values = [float(v) for v in range(1, 101)]
+    assert _percentile(values, 0.5) == 50
+    assert _percentile(values, 0.95) == 95
+    assert _percentile(values, 0.99) == 99
+    assert _percentile([7.0], 0.99) == 7
+    assert _percentile([], 0.5) is None
+
+
+def test_long_windows_are_clipped(db: Storage) -> None:
+    result = tools.get_stream_stats(db, THRESHOLDS, END - timedelta(days=90), END)
+
+    assert result.clipped
+    assert result.start == END - timedelta(days=MAX_STATS_DAYS)
+
+
+def test_heatmap_counts_by_weekday_and_hour(db: Storage) -> None:
+    result = tools.get_heatmap(db, THRESHOLDS, T0, END, probes=["ping_internet"])
+
+    local = T0.astimezone()
+    day, hour = local.weekday(), local.hour
+    total = sum(sum(row) for row in result.rounds)
+    assert total == 2 * (TOTAL_S // 10)  # zwei Internet-Ziele
+    assert result.rounds[day][hour] > 0
+    assert sum(sum(row) for row in result.anomalous) > 0
+    assert len(result.rounds) == 7
+    assert all(len(row) == 24 for row in result.rounds)
+    with pytest.raises(ValueError, match="Messart"):
+        tools.get_heatmap(db, THRESHOLDS, T0, END, probes=[])

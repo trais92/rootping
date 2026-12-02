@@ -157,3 +157,11 @@ def test_real_server_sends_security_headers(lab_db: Path) -> None:  # noqa: F811
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_stats_and_heatmap_routes(app: WebApp) -> None:
+    stats = body(get(app, "/api/stats?since=all"))
+    assert {s["probe"] for s in stats["streams"]} == {"ping_gateway", "ping_internet", "dns_lookup"}
+    heat = body(get(app, "/api/heatmap?since=all&probes=dns_lookup"))
+    assert heat["probes"] == ["dns_lookup"]
+    assert len(heat["rounds"]) == 7

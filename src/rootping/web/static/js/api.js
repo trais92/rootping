@@ -39,3 +39,5 @@ export const contexts = () => get("contexts");
 export const events = (range) => get("events", range);
 export const compare = (recent = 100) => get("compare", { recent });
 export const settings = () => get("settings");
+export const stats = (range) => get("stats", range);
+export const heatmap = (range, probes) => get("heatmap", { ...range, probes });

@@ -18,6 +18,8 @@ Live-Werkzeuge, die das Netz jetzt messen (`ping_now`, `dns_lookup_now`), kommen
 |---|---|---|---|
 | `get_overview` | `Overview`: Gerät, Stand je Messreihe, Zähler der letzten Minuten, letzte Störungen | Schwellen, `now`, `lookback_minutes` | Übersicht, Kopfleiste |
 | `get_series` | `SeriesResult`: verdichteter Verlauf je Messreihe (Mittel, Spitze, Verlust, Jitter, Fehler), Störungen und Ereignisse im Fenster, Schwellen | Zeitfenster, `max_points` | Verlauf, Diagramme |
+| `get_stream_stats` | `StatisticsResult`: je Messreihe Perzentile p50/p95/p99, Spitzen, Lag-Spitzen über `max_ms`, Verlust, Jitter p95, Anteil sauber | Zeitfenster (höchstens 31 Tage, länger wird gekürzt) | Kennzahlen |
+| `get_heatmap` | `Heatmap`: auffällige Runden nach Wochentag × Stunde in Ortszeit | Zeitfenster (höchstens 31 Tage), `probes` | Kennzahlen |
 | `get_measurements` | `MeasurementPage`: einzelne Runden mit Bewertung, neueste zuerst | Zeitfenster, `probe`, `target`, `only_anomalous`, `limit`, `offset` | Messrunden, Störungsdetail; Agent |
 | `get_events` | `list[EventOut]`: Messlücken, Netzwechsel, Start/Stopp | Zeitfenster | Netz und Geräte; Agent |
 | `list_incidents` | `IncidentList`: Störungen mit allen Diagnosen, neueste zuerst | `limit`, `offset` | Störungen |

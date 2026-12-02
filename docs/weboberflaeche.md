@@ -22,12 +22,13 @@ Die Oberfläche liest dieselbe Datenbank wie `rootping status`. Gibt es noch kei
 
 ## Seiten
 
-Oben stehen Gerät, eigene IP, Router und VPN der neuesten Messung, die Zeit der letzten Messung (Punkt grün, gelb bei über 2 Minuten, rot bei offener Störung), der **Zeitraum** und der Schalter **Live** (lädt alle `refresh_seconds` neu). Der Zeitraum gilt für Verlauf, Messrunden und Netz und bleibt beim Seitenwechsel erhalten.
+Oben stehen Gerät, eigene IP, Router und VPN der neuesten Messung, die Zeit der letzten Messung (Punkt grün, gelb bei über 2 Minuten, rot bei offener Störung), der **Zeitraum** und der Schalter **Live** (lädt alle `refresh_seconds` neu). Der Zeitraum gilt für Verlauf, Kennzahlen, Messrunden und Netz und bleibt beim Seitenwechsel erhalten.
 
 | Seite | Was man dort findet | Woher die Daten kommen |
 |---|---|---|
 | **Übersicht** | Kacheln (Messreihen unauffällig, Anteil auffälliger Runden in der letzten Stunde, Störungen, gespeicherte Runden), Stand je Messreihe mit Begründung, Gerät und Netz, letzte Störungen mit Diagnose je Quelle, Diagramme der letzten Stunde. Banner bei offener Störung oder wenn keine Messungen mehr ankommen. | `get_overview`, `get_series` |
 | **Verlauf** | Sieben Diagramme: Router (Mittel und Spitze), Internet (Mittel je Ziel), Spitzen, Paketverlust, Jitter, DNS je Server, fehlgeschlagene Runden. Schwellen als rote gestrichelte Linien, Störungen als rote Bänder, Messlücken, Netzwechsel und Start/Stopp als graue Linien. Bereich mit der Maus ziehen = vergrößern (die Daten werden dann feiner nachgeladen). | `get_series` |
+| **Kennzahlen** | Für Online-Spiele: Anteil der Zeit ohne Schwellen-Überschreitung je Internet-Ziel („spieltauglich“), Lag-Spitzen pro Stunde, je Messreihe p50/p95/p99, Spitzen, Verlust, Jitter. Heatmap „Wann hakt es?“ nach Wochentag und Uhrzeit (Ortszeit) mit Summe je Stunde. Höchstens 31 Tage. | `get_stream_stats`, `get_heatmap` |
 | **Störungen** | Alle Störungen mit Dauer, Status, Auslöser und auslösenden Werten, Diagnose der Regeln und des KI-Agenten nebeneinander und ob beide übereinstimmen. Filter nach Status, Schicht und Messart. | `list_incidents` |
 | **Störung #N** | Eckdaten, Gerät und Netz, Diagnosen als Karten nebeneinander (Ursache, Sicherheit, Empfehlung, Belege, bei der KI auch Modell, Tokens und Kosten), Diagramme im Diagnose-Fenster, Tabelle der Runden darin. Ein Klick auf „Runde #…“ in den Belegen springt zur Runde. | `get_incident`, `get_series`, `get_measurements` |
 | **Messrunden** | Jede Runde einzeln, mit Bewertung nach den aktuellen Schwellen und Begründung. Filter nach Messreihe und „nur auffällige“, Blättern. Hierhin führen die Klicks aus der Übersicht. | `get_measurements` |
@@ -82,6 +83,8 @@ Alle Antworten sind JSON, Zeiten ISO 8601 in UTC (`...Z`), Verlaufswerte in Unix
 | `/api/contexts` | – | `list_network_contexts` |
 | `/api/events` | Zeitfenster | `get_events` |
 | `/api/compare` | `recent` | `compare_diagnoses` |
+| `/api/stats` | Zeitfenster | `get_stream_stats` |
+| `/api/heatmap` | Zeitfenster, `probes` (Komma-Liste, Standard alle) | `get_heatmap` |
 | `/api/settings` | – | Konfiguration (Schwellen, Regeln, Probes, `[web]`) |
 
 Die Schnittstelle eignet sich auch zum schnellen Nachsehen ohne Oberfläche, z. B. `curl http://127.0.0.1:8765/api/incidents?limit=5`.

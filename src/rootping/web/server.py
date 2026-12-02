@@ -223,6 +223,8 @@ class WebApp:
             "contexts": self._contexts,
             "events": self._events,
             "compare": self._compare,
+            "stats": self._stats,
+            "heatmap": self._heatmap,
         }
 
     @property
@@ -402,6 +404,24 @@ class WebApp:
         """``/api/compare``: Regeln gegen KI (Schichten, Übereinstimmung)."""
         del now  # bewusst ungenutzt
         return _json(tools.compare_diagnoses(storage, recent=query.integer("recent", 50)))
+
+    def _stats(self, storage: Storage, query: Query, now: datetime) -> Response:
+        """``/api/stats``: Kennzahlen je Messreihe (Perzentile, Spitzen, Verlust)."""
+        start, end = query.window(now, storage.earliest_measurement_ts())
+        return _json(tools.get_stream_stats(storage, self._settings.thresholds, start, end))
+
+    def _heatmap(self, storage: Storage, query: Query, now: datetime) -> Response:
+        """``/api/heatmap``: auffällige Runden nach Wochentag und Stunde (``probes=a,b``)."""
+        start, end = query.window(now, storage.earliest_measurement_ts())
+        raw = query.text("probes")
+        probes = [p for p in (raw or "").split(",") if p] or [
+            "ping_gateway",
+            "ping_internet",
+            "dns_lookup",
+        ]
+        return _json(
+            tools.get_heatmap(storage, self._settings.thresholds, start, end, probes=probes)
+        )
 
     def _settings_view(self) -> Response:
         """``/api/settings``: Schwellen und Einstellungen, die die Bewertung bestimmen."""

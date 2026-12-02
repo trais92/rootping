@@ -15,6 +15,7 @@ import * as incidents from "./pages/incidents.js";
 import * as measurements from "./pages/measurements.js";
 import * as network from "./pages/network.js";
 import * as overview from "./pages/overview.js";
+import * as patterns from "./pages/patterns.js";
 import * as settingsPage from "./pages/settings.js";
 import { RANGES, current, range, setSince } from "./state.js";
 
@@ -22,6 +23,7 @@ import { RANGES, current, range, setSince } from "./state.js";
 const PAGES = {
   uebersicht: ["Übersicht", overview],
   verlauf: ["Verlauf", history],
+  kennzahlen: ["Kennzahlen", patterns],
   stoerungen: ["Störungen", incidents],
   stoerung: [null, incident],
   messrunden: ["Messrunden", measurements],
@@ -31,7 +33,7 @@ const PAGES = {
 };
 
 /** Seiten, auf die sich die Zeitraum-Auswahl auswirkt. */
-const USES_RANGE = new Set(["verlauf", "messrunden", "netz"]);
+const USES_RANGE = new Set(["verlauf", "kennzahlen", "messrunden", "netz"]);
 
 const view = document.getElementById("view");
 const state = { settings: null, timer: null, live: true, rendering: false, open: 0 };
@@ -64,7 +66,7 @@ function renderRanges() {
   }
   if (r.start) box.append(h("button.active", { type: "button", title: "per Maus gewählter Zeitraum" }, "Auswahl"));
   box.style.opacity = USES_RANGE.has(current().page) ? "1" : "0.45";
-  box.title = USES_RANGE.has(current().page) ? "" : "Der Zeitraum gilt für Verlauf, Messrunden und Netz";
+  box.title = USES_RANGE.has(current().page) ? "" : "Der Zeitraum gilt für Verlauf, Kennzahlen, Messrunden und Netz";
 }
 
 /** Kopfleiste: Gerät und Netz, Zeit der letzten Messung, offene Störungen. */

@@ -391,3 +391,90 @@ class Comparison(_Out):
     compared: int
     agreed: int
     incidents: list[IncidentComparison]
+
+
+class StreamStatistics(_Out):
+    """Kennzahlen einer Messreihe über ein Zeitfenster (für „Wie gut war die Leitung?“).
+
+    Perzentile beschreiben, wie es sich anfühlt: p50 ist der typische Wert,
+    p95 der Wert, den 5 % der Runden überschreiten, p99 die seltenen Ausreißer.
+    Für Online-Spiele zählen vor allem p95/p99 und die Spitzen.
+
+    Attributes:
+        probe: Messart.
+        target: Ziel.
+        rounds: Alle Runden.
+        failed: Runden mit ``ok = 0``.
+        anomalous: Auffällige Runden (aktuelle Schwellen).
+        unknown: Nicht bewertbare Runden.
+        clean_share: Anteil unauffälliger an den bewertbaren Runden (0 bis 1, ``None`` ohne Runden).
+        latency_p50: Typische Antwortzeit (Median der Runden-Mittel).
+        latency_p95: 95. Perzentil der Runden-Mittel.
+        latency_p99: 99. Perzentil der Runden-Mittel.
+        peak_p95: 95. Perzentil der höchsten Einzel-Antwort je Runde (nur Ping).
+        peak_max: Höchste Einzel-Antwort im Zeitfenster (nur Ping).
+        peak_ts: Wann ``peak_max`` gemessen wurde.
+        spikes: Runden mit einer Einzel-Antwort über der Schwelle ``max_ms`` (Lag-Spitzen).
+        loss_rounds: Runden mit Paketverlust über 0 % (nur Ping).
+        loss_avg: Mittlerer Verlust in Prozent (nur Ping).
+        jitter_p95: 95. Perzentil der Schwankung (nur Ping).
+    """
+
+    probe: str
+    target: str
+    rounds: int
+    failed: int
+    anomalous: int
+    unknown: int
+    clean_share: float | None
+    latency_p50: float | None
+    latency_p95: float | None
+    latency_p99: float | None
+    peak_p95: float | None
+    peak_max: float | None
+    peak_ts: datetime | None
+    spikes: int
+    loss_rounds: int
+    loss_avg: float | None
+    jitter_p95: float | None
+
+
+class StatisticsResult(_Out):
+    """Kennzahlen aller Messreihen in einem Zeitfenster.
+
+    Attributes:
+        start: Tatsächlicher Beginn (lange Zeitfenster werden gekürzt, siehe ``clipped``).
+        end: Ende des Zeitfensters.
+        clipped: ``True``, wenn der Beginn auf die letzten ``MAX_STATS_DAYS`` Tage gekürzt wurde.
+        streams: Eine Zeile pro Messreihe, sortiert nach Probe und Ziel.
+    """
+
+    start: datetime
+    end: datetime
+    clipped: bool
+    streams: list[StreamStatistics]
+
+
+class Heatmap(_Out):
+    """Auffällige Runden nach Wochentag und Uhrzeit (Ortszeit des Rechners): „Wann hakt es?“.
+
+    ``rounds[d][h]`` und ``anomalous[d][h]`` zählen Runden am Wochentag ``d``
+    (0 = Montag … 6 = Sonntag) in der Stunde ``h`` (0 bis 23).
+
+    Attributes:
+        start: Tatsächlicher Beginn (lange Zeitfenster werden gekürzt).
+        end: Ende des Zeitfensters.
+        clipped: ``True``, wenn der Beginn gekürzt wurde.
+        probes: Welche Messarten gezählt wurden.
+        utc_offset_minutes: Abstand der Ortszeit zu UTC am Ende des Fensters (zur Anzeige).
+        rounds: Bewertbare Runden je Wochentag und Stunde.
+        anomalous: Davon auffällig.
+    """
+
+    start: datetime
+    end: datetime
+    clipped: bool
+    probes: list[str]
+    utc_offset_minutes: int
+    rounds: list[list[int]]
+    anomalous: list[list[int]]
