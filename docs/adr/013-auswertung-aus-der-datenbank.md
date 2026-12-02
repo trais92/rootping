@@ -7,7 +7,7 @@
 Sprint 2 bringt Störungserkennung und Regel-Diagnose ([erkennung.md](../erkennung.md)). Dafür musste entschieden werden, **woher** die Auswertung ihre Messwerte bekommt und **wann** sie läuft. Drei Anforderungen:
 
 1. Im Messdienst sollen Störungen sofort erkannt und gespeichert werden (später löst das den Agenten aus).
-2. Kai will Schwellen an seinen echten Daten ausprobieren können, ohne etwas kaputt zu machen; auf seinem PC sammelt RootPing seit Sprint 1 echte Daten.
+2. Schwellen sollen sich an echten Daten ausprobieren lassen, ohne etwas kaputt zu machen; RootPing sammelt seit Sprint 1 echte Daten.
 3. Im Labor (Sprint 3) und in der Auswertung (Sprint 5) muss dasselbe Ergebnis herauskommen, egal ob live oder später nachgerechnet. Sonst ist der Vergleich KI vs. Regeln nicht reproduzierbar.
 
 ## Entscheidung
@@ -24,7 +24,7 @@ Sprint 2 bringt Störungserkennung und Regel-Diagnose ([erkennung.md](../erkennu
 
 ## Konsequenzen
 - `rootping analyze` zeigt genau, was der Messdienst mit denselben Einstellungen erkannt hätte. Ein Test prüft live (Runde für Runde) gegen nachträglich (alles auf einmal).
-- Kai kann Schwellen an echten Daten testen, ohne die echte Datenbank zu verändern.
+- Schwellen lassen sich an echten Daten testen, ohne die echte Datenbank zu verändern.
 - Der Messdienst liest beim Start nur neue Zeilen. Alte Messungen bekommen keine gespeicherten Störungen; dafür gibt es `analyze`.
 - Weil Ping-Runden erst nach ~10 s gespeichert werden, ihr Zeitstempel aber der Beginn ist, kommen Zeilen nicht streng zeitlich geordnet an. Der Detektor zählt deshalb pro Messreihe, und der Motor sortiert jeden Stapel nach Zeit.
 - Die Diagnose wartet, bis alle Runden ihres Zeitfensters gespeichert sind (`interval + 2 × timeout` der langsamsten Messart).

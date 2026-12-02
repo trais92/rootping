@@ -217,7 +217,7 @@ def test_context_lookup(storage: Storage) -> None:
 
 
 def test_old_database_is_migrated_and_keeps_its_measurements(tmp_path: Path) -> None:
-    # Wie auf Kais PC: eine Datenbank aus Sprint 1 (Schema 1) mit echten Messungen.
+    # Bestehende Installation: Datenbank aus Sprint 1 (Schema 1) mit echten Messungen.
     path = tmp_path / "alt.db"
     conn = sqlite3.connect(path)
     conn.executescript(load_migrations()[0][1] + "\nPRAGMA user_version = 1;")

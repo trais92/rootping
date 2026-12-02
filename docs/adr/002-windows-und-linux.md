@@ -4,7 +4,7 @@
 - **Datum:** 2026-11-26
 
 ## Kontext
-RootPing soll auf den Rechnern laufen, auf denen Leute tatsächlich Netzprobleme haben, also vor allem Windows. Gleichzeitig braucht die Störungssimulation `tc netem`, das es nur unter Linux gibt. Der erste Planentwurf sah nur Linux vor; Kai hat Windows als Pflicht festgelegt.
+RootPing soll auf den Rechnern laufen, auf denen Leute tatsächlich Netzprobleme haben, also vor allem Windows. Gleichzeitig braucht die Störungssimulation `tc netem`, das es nur unter Linux gibt. Der erste Planentwurf sah nur Linux vor; Windows ist inzwischen Pflicht.
 
 ## Entscheidung
 RootPing (Messungen, Erkennung, Agent, MCP) läuft auf **Windows und Linux**. Das **Störungslabor läuft nur in Linux-Containern** (unter Windows über Docker Desktop / WSL2). Betriebssystem-spezifisches steckt im Modul `platform/` (`windows.py`, `linux.py`). Die CI testet jeden PR auf beiden Systemen.

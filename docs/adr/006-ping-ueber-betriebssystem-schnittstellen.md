@@ -1,6 +1,6 @@
 # ADR-006: Ping über die Schnittstellen des Betriebssystems, mit festem Takt
 
-- **Status:** angenommen (2026-11-27, Kai), ersetzt [ADR-004](004-ping-ohne-adminrechte.md)
+- **Status:** angenommen (2026-11-27), ersetzt [ADR-004](004-ping-ohne-adminrechte.md)
 - **Datum:** 2026-11-26
 
 ## Kontext
@@ -32,5 +32,5 @@ Beim Start prüft RootPing unter Linux `ping_group_range` und gibt bei Bedarf ei
 - Unter Windows liefert die API ganze Millisekunden; Laufzeiten unter 1 ms erscheinen als 0 (wie „<1ms“ bei `ping.exe`). Für die Schwellen (10 ms Router, 60 ms Internet) unerheblich.
 - Die Statistik ist auf beiden Systemen identisch definiert und ohne Netzwerk testbar (Hypothesis).
 - Die Konfiguration in `probes.md` ändert sich (`count`/`packet_interval` entfallen zugunsten „1 Echo pro Sekunde, Runde = 10 s“).
-- Der Windows-Weg ist noch nicht selbst getestet. Der Spike am Anfang von Sprint 1 läuft auf Kais PC **ohne erhöhte Rechte**, weil GitHub-Windows-Runner als Administrator laufen und dort auch der falsche Weg funktionieren würde.
+- Der Windows-Weg ist noch nicht selbst getestet. Der Spike am Anfang von Sprint 1 läuft auf einem normalen Windows-Rechner **ohne erhöhte Rechte**, weil GitHub-Windows-Runner als Administrator laufen und dort auch der falsche Weg funktionieren würde.
 - `icmplib` wird nur noch für einen einzigen Aufruf unter Linux genutzt (letztes Release 10/2023). Ein Ersatz durch eigenen Socket-Code beträfe nur `icmp.py`.

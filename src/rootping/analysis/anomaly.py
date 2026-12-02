@@ -54,7 +54,7 @@ class GatewayThresholds(MetricThresholds):
 
 
 class InternetThresholds(MetricThresholds):
-    """Standardschwellen fürs Internet: 60 ms merkt man im Online-Spiel (Kai, 26.11.2026)."""
+    """Standardschwellen fürs Internet: 60 ms merkt man im Online-Spiel."""
 
     latency_ms: float | None = Field(default=60, ge=0)
     max_ms: float | None = Field(default=100, ge=0)

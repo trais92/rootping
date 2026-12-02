@@ -21,7 +21,7 @@ Jeder Abschnitt ist ein Pydantic-Modell. Unbekannte Schlüssel und falsche Werte
 
 ```
 Fehler in der Konfiguration:
-Ungültige Konfiguration (C:\Users\kai\AppData\Local\rootping\config.toml):
+Ungültige Konfiguration (C:\Users\<name>\AppData\Local\rootping\config.toml):
   - probes.ping_internet.intervall: Extra inputs are not permitted
 ```
 

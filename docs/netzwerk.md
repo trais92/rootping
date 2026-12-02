@@ -67,7 +67,7 @@ Alles ohne Unterprozess und ohne root.
 
 ## Gerät und eigene IP
 
-Seit 01.12.2026 gehören Rechnername und eigene IP zum Kontext (Wunsch von Kai: RootPing läuft auf PC und Laptop, und jede Messung soll zeigen, wo sie entstand). Beides ermittelt `with_device` in `platform/common.py`, gleich für Windows und Linux:
+Rechnername und eigene IP gehören zum Kontext: RootPing kann auf mehreren Rechnern laufen, und jede Messung soll zeigen, wo sie entstand. Beides ermittelt `with_device` in `platform/common.py`, gleich für Windows und Linux:
 
 | Was | Wie |
 |---|---|

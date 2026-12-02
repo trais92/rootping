@@ -1,10 +1,10 @@
 # ADR-012: Bei VPN den Heimrouter messen und DNS nur über den VPN-DNS
 
-- **Status:** angenommen (Kai, 27.11.2026)
+- **Status:** angenommen (27.11.2026)
 - **Datum:** 2026-11-27
 
 ## Kontext
-Kais Windows-Test mit aktivem NordVPN zeigte: Die Router-Erkennung über `GetBestRoute` lieferte das VPN-Gateway (`10.5.0.1`) statt der FritzBox, der Adapter hieß `iftype53_32769`, und alle DNS-Ziele meldeten `timeout`, weil NordVPN DNS an fremde Server blockiert. Ohne Änderung hätten VPN-Nutzer dauerhafte Fehlalarme und keine Aussage über ihr Heimnetz.
+Ein Windows-Test mit aktivem NordVPN zeigte: Die Router-Erkennung über `GetBestRoute` lieferte das VPN-Gateway (`10.5.0.1`) statt der FritzBox, der Adapter hieß `iftype53_32769`, und alle DNS-Ziele meldeten `timeout`, weil NordVPN DNS an fremde Server blockiert. Ohne Änderung hätten VPN-Nutzer dauerhafte Fehlalarme und keine Aussage über ihr Heimnetz.
 
 ## Entscheidung
 1. **Heimrouter statt VPN-Gateway:** Das Betriebssystem-Modul liefert alle verbundenen Karten (Name, Gateway, Metrik, Tunnel ja/nein, DNS-Server) und die aktive Karte. Eine reine Funktion `choose_network` wählt daraus den Router der bevorzugten Karte **ohne** Tunnel und merkt sich das VPN getrennt (`NetworkContext.vpn`). Regeln: [netzwerk.md](../netzwerk.md).
@@ -16,7 +16,7 @@ Kais Windows-Test mit aktivem NordVPN zeigte: Die Router-Erkennung über `GetBes
 
 ## Betrachtete Alternativen
 - **Weiter den Weg ins Internet messen (VPN-Gateway):** misst den Tunnel statt des Heimnetzes; das Ziel „WLAN/LAN in Ordnung?“ ginge verloren.
-- **Bei VPN gar nicht messen:** einfach, aber Gaming über VPN ist gerade ein Fall, den Kai messen will.
+- **Bei VPN gar nicht messen:** einfach, aber Gaming über VPN ist gerade ein Fall, der gemessen werden soll.
 - **Zusätzliches Ziel „Resolver des Betriebssystems“ (`getaddrinfo`):** Windows und systemd-resolved beantworten wiederholte Anfragen aus ihrem Zwischenspeicher; die Antwortzeit wäre fast immer 0 ms und sagt nichts. Der DNS-Server der aktiven Karte ist genau der, den dieser Resolver fragt; ihn direkt zu messen ist aussagekräftiger.
 - **Bei VPN Router-DNS und 1.1.1.1 weiter messen und `timeout` als „VPN-bedingt“ markieren:** Raten, ob ein Timeout vom VPN oder einer Störung kommt, ist genau das, was RootPing vermeiden soll.
 - **Migration 002 statt Änderung von 001:** Sprint 1 ist noch nicht gemergt, es gibt keine Datenbanken außer Testdateien. Eine Migration hätte einen Tabellen-Umbau mit abgeschalteten Fremdschlüsseln gebraucht, für keinen Nutzen.

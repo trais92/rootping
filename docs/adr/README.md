@@ -1,6 +1,6 @@
 # Architecture Decision Records (ADRs)
 
-Ein ADR hält **eine** wichtige Entscheidung fest: Was war die Ausgangslage, was wurde entschieden, was folgt daraus? So lässt sich später nachvollziehen, *warum* etwas so ist, auch wenn man es längst vergessen hat (oder im Bewerbungsgespräch gefragt wird).
+Ein ADR hält **eine** wichtige Entscheidung fest: Was war die Ausgangslage, was wurde entschieden, was folgt daraus? So lässt sich später nachvollziehen, *warum* etwas so ist, auch wenn man es längst vergessen hat.
 
 **Regeln:**
 - Ein ADR pro Entscheidung, fortlaufend nummeriert, kurz (eine Bildschirmseite).

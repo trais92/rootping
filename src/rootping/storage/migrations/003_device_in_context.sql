@@ -1,4 +1,4 @@
--- Migration 003: Gerät und eigene IP gehören zum Netzwerk-Kontext (Wunsch von Kai, 01.12.2026).
+-- Migration 003: Gerät und eigene IP gehören zum Netzwerk-Kontext (01.12.2026).
 -- Beschreibung: docs/datenmodell.md (network_contexts) und docs/netzwerk.md.
 --
 -- SQLite kann eine UNIQUE-Bedingung nicht ändern. Deshalb wird die Tabelle nach

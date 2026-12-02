@@ -35,7 +35,7 @@ class NetworkContext:
         local_ip: Eigene IPv4-Adresse auf dem Weg zum Heimrouter, z. B.
             ``"192.168.178.45"``. ``""`` = unbekannt.
 
-    Rechnername und eigene IP gehören zum Kontext (Wunsch von Kai, 01.12.2026):
+    Rechnername und eigene IP gehören zum Kontext:
     So ist bei jeder Messung klar, auf welchem Gerät und in welcher Umgebung sie
     entstand. Bekommt der Rechner eine neue IP, ist das ein Netzwechsel.
     """

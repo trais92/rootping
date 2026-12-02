@@ -15,13 +15,13 @@
 
 **Das Herzstück:** Eine Störungssimulation (Docker + `tc netem`) erzeugt Fehler mit bekannter Ursache. Damit wird gemessen, wie oft der KI-Agent die richtige Ursache findet, im Vergleich zu einem einfachen regelbasierten Entscheidungsbaum.
 
-**Was das Projekt in Bewerbungen zeigt:**
+**Schwerpunkte:**
 - Agent mit Werkzeugen (Tool Use) und MCP-Server praktisch umgesetzt
 - KI wird **nicht blind vertraut**, sondern mit einer Auswertung gegen eine Baseline geprüft
 - Strukturierte Fehlereingrenzung wie im IT-Betrieb
 - Saubere Projektarbeit: Plan, Entscheidungen (ADRs), Tests, CI auf Windows und Linux
 
-> **Warum so schlank?** Der Originalplan hatte 8 Sprints, 5 Schichten, 3 Betriebssysteme und ein Dashboard. Die Lite-Version behält Windows und Linux, streicht den Rest. Für eine Bewerbung zählt, dass das Projekt *fertig* ist und in 2 Minuten verstanden wird. Die Auswertung „KI vs. Regeln“ ist das, was es von hundert anderen Ping-Tools unterscheidet. Alles andere ist Beiwerk.
+> **Warum so schlank?** Der Originalplan hatte 8 Sprints, 5 Schichten, 3 Betriebssysteme und ein Dashboard. Die Lite-Version behält Windows und Linux, streicht den Rest. Wichtiger als Funktionsfülle ist, dass das Projekt *fertig* wird und schnell zu verstehen ist. Die Auswertung „KI vs. Regeln“ ist das, was es von hundert anderen Ping-Tools unterscheidet. Alles andere ist Beiwerk.
 
 ---
 
@@ -45,7 +45,7 @@ Zielplattformen: **Windows und Linux**. RootPing selbst (Messungen, Erkennung, A
 
 **Was Windows konkret bedeutet:**
 - Plattformabhängiges ist in einem kleinen Modul gekapselt (`platform/windows.py`, `platform/linux.py`). Das betrifft vor allem die **Gateway-Erkennung** (Linux: `/proc/net/route`, Windows: `GetAdaptersAddresses` + `GetBestRoute`, beides ohne Unterprozess, siehe [netzwerk.md](netzwerk.md)).
-- **Ping ohne Adminrechte:** unter Windows über die Windows-ICMP-API wie `ping.exe` (ADR-006). Ein kurzer Spike in Sprint 1 auf Kais PC ohne Admin bestätigt das. Notlösung: System-`ping` aufrufen.
+- **Ping ohne Adminrechte:** unter Windows über die Windows-ICMP-API wie `ping.exe` (ADR-006). Ein kurzer Spike in Sprint 1 auf einem Windows-Rechner ohne Admin bestätigt das. Notlösung: System-`ping` aufrufen.
 - Dateipfade (Datenbank, Konfiguration) über `platformdirs`, nicht fest verdrahtet.
 - CI testet jeden PR auf **Windows und Linux**.
 
@@ -100,7 +100,7 @@ flowchart LR
 2. **Erst Regeln, dann KI.** Die Erkennung „da stimmt was nicht“ ist simple Statistik ohne KI. Claude wird nur gefragt, *warum*. Das ist günstig, testbar und nachvollziehbar.
 3. **Ein Werkzeugsatz, zwei Nutzer.** Agent und MCP-Server rufen dieselben Python-Funktionen auf (z. B. `get_recent_measurements`, `get_incident`, `ping_now`, `dns_lookup_now`).
 4. **Diagnose als strukturierte Antwort:** betroffene Schicht, Ursache, Belege (Messwerte), Sicherheit, Empfehlung. Nur so kann man KI und Regeln automatisch vergleichen.
-5. **Leicht änderbar (Grundregel von Kai).** Kleine Module mit klaren Schnittstellen, keine fest verdrahteten Werte (Ziele, Intervalle, Schwellwerte, Modell kommen aus der Konfiguration), Datenbankschema mit Versionsnummer und Migrationen. Wer eine Messung, eine Regel oder ein Werkzeug ändern will, soll nur eine Stelle anfassen müssen.
+5. **Leicht änderbar (Grundregel).** Kleine Module mit klaren Schnittstellen, keine fest verdrahteten Werte (Ziele, Intervalle, Schwellwerte, Modell kommen aus der Konfiguration), Datenbankschema mit Versionsnummer und Migrationen. Wer eine Messung, eine Regel oder ein Werkzeug ändern will, soll nur eine Stelle anfassen müssen.
 6. **Kein Code ohne Doku.** Jedes Modul hat einen Docstring (wofür ist es da?), jede öffentliche Funktion einen Docstring mit Parametern und Rückgabe, und jede Komponente eine kurze Seite unter `docs/`.
 
 ---
@@ -119,13 +119,13 @@ flowchart LR
 - Pro Szenario laufen RootPing-Messungen ein paar Minuten, dann diagnostizieren **Regel-Baseline** und **Claude-Agent** denselben Vorfall.
 - **Kennzahlen:** richtige Schicht (Trefferquote, Konfusionsmatrix), Fehlalarme im Normalbetrieb, Kosten und Dauer pro Diagnose.
 
-**Ehrliche Erwartung:** Bei sauberen Einzelfehlern wird die Regel-Baseline wahrscheinlich genauso gut sein, und das ist ein legitimes Ergebnis. Spannend wird es bei **kombinierten, kurzen oder mehrdeutigen Störungen** (z. B. leichter Verlust plus langsamer DNS, oder Störung nur alle 30 s). Dort soll die Auswertung zeigen, ob die KI echten Mehrwert bringt. Genau diese Ehrlichkeit macht das Projekt in einem Bewerbungsgespräch stark.
+**Ehrliche Erwartung:** Bei sauberen Einzelfehlern wird die Regel-Baseline wahrscheinlich genauso gut sein, und das ist ein legitimes Ergebnis. Spannend wird es bei **kombinierten, kurzen oder mehrdeutigen Störungen** (z. B. leichter Verlust plus langsamer DNS, oder Störung nur alle 30 s). Dort soll die Auswertung zeigen, ob die KI echten Mehrwert bringt.
 
 ---
 
 ## 6. Technik
 
-> **Aktualisiert 27.11.2026:** Die ausführliche Prüfung aller Technik-Entscheidungen mit Quellen steht in [tech-stack.md](tech-stack.md), von Kai am 27.11.2026 angenommen (ADR 006–010). Die Tabelle ist die Kurzfassung davon.
+> **Aktualisiert 27.11.2026:** Die ausführliche Prüfung aller Technik-Entscheidungen mit Quellen steht in [tech-stack.md](tech-stack.md), angenommen am 27.11.2026 (ADR 006–010). Die Tabelle ist die Kurzfassung davon.
 
 | Bereich | Wahl | Kurz begründet |
 |---|---|---|
@@ -153,13 +153,13 @@ flowchart LR
 | 4 | KI-Diagnose | Claude-Agent mit Werkzeugen und Limits, Traceroute auf Anfrage, MCP-Server |
 | 5 | Beweisen | Auswertung (Tabelle + Konfusionsmatrix), README mit Demo, Puffer |
 
-**Stand Sprint 1 (27.11.2026):** Gerüst, CI (Windows + Linux × Python 3.14 + 3.15), alle drei Messungen, SQLite und `rootping run` sind umgesetzt (PR #3), dazu `rootping check` für den Windows-Test ohne Admin. Offen: dieser Test auf Kais PC ([ping.md](ping.md#test-ohne-adminrechte-offener-punkt-aus-sprint-0)). Überblick über den Code: [architektur.md](architektur.md).
+**Stand Sprint 1 (27.11.2026):** Gerüst, CI (Windows + Linux × Python 3.14 + 3.15), alle drei Messungen, SQLite und `rootping run` sind umgesetzt (PR #3), dazu `rootping check` für den Windows-Test ohne Admin. Offen: dieser Test auf einem echten Windows-Rechner ([ping.md](ping.md#test-ohne-adminrechte-offener-punkt-aus-sprint-0)). Überblick über den Code: [architektur.md](architektur.md).
 
 **Windows kostet etwa 4–6 Stunden extra**, vor allem in Sprint 1 (zweites CI-System, Gateway-Erkennung, Ping-Spike). Deshalb wandert `rootping status` in Sprint 2, und der Puffer in Sprint 5 wird kleiner.
 
-**Stand Sprint 2 (29.11.2026):** Reihenfolge getauscht (Kai, 29.11.): Erkennen und Regeln kamen vor das Labor. Umgesetzt sind Auffälligkeit, Störungserkennung, Regel-Baseline, `rootping status` und `rootping analyze` sowie alle 10 Szenarien als Simulation ([erkennung.md](erkennung.md), [ADR-013](adr/013-auswertung-aus-der-datenbank.md)).
+**Stand Sprint 2 (29.11.2026):** Reihenfolge getauscht (29.11.): Erkennen und Regeln kamen vor das Labor. Umgesetzt sind Auffälligkeit, Störungserkennung, Regel-Baseline, `rootping status` und `rootping analyze` sowie alle 10 Szenarien als Simulation ([erkennung.md](erkennung.md), [ADR-013](adr/013-auswertung-aus-der-datenbank.md)).
 
-**Warum die Reihenfolge getauscht wurde:** Ursprünglich kam das Labor zuerst, weil es das größte technische Risiko ist. Mit der Erkennung zuerst kann RootPing aber auf Kais PC schon jetzt echte Störungen festhalten, und die Regeln lassen sich an echten Daten einstellen (`rootping analyze`). Das Labor in Sprint 3 prüft dann fertige Regeln gegen echte netem-Störungen, statt auf sie zu warten. Das Risiko bleibt: Hakt das Labor, fehlt die Zeit am Ende. Gegenmaßnahme: Die Szenarien sind schon als Simulation da (`tests/labsim.py`), sodass die Auswertung notfalls auf Simulation plus echten Daten beruht.
+**Warum die Reihenfolge getauscht wurde:** Ursprünglich kam das Labor zuerst, weil es das größte technische Risiko ist. Mit der Erkennung zuerst kann RootPing aber schon jetzt im Alltag echte Störungen festhalten, und die Regeln lassen sich an echten Daten einstellen (`rootping analyze`). Das Labor in Sprint 3 prüft dann fertige Regeln gegen echte netem-Störungen, statt auf sie zu warten. Das Risiko bleibt: Hakt das Labor, fehlt die Zeit am Ende. Gegenmaßnahme: Die Szenarien sind schon als Simulation da (`tests/labsim.py`), sodass die Auswertung notfalls auf Simulation plus echten Daten beruht.
 
 ---
 
@@ -186,7 +186,7 @@ Klassischer Rahmen (dieser Plan, Meilensteine, Risiken, ADRs) plus **Kanban mit 
 
 | Risiko | Gegenmaßnahme |
 |---|---|
-| Ping ohne Adminrechte klappt auf Windows nicht | Windows-ICMP-API statt `icmplib` (ADR-006, laut Microsoft-Doku ohne Admin); Spike gleich in Sprint 1 auf Kais PC ohne Admin; Notlösung System-`ping` |
+| Ping ohne Adminrechte klappt auf Windows nicht | Windows-ICMP-API statt `icmplib` (ADR-006, laut Microsoft-Doku ohne Admin); Spike gleich in Sprint 1 auf einem Windows-Rechner ohne Admin; Notlösung System-`ping` |
 | Systembefehle liefern je nach Sprache andere Ausgaben (deutsches vs. englisches Windows) | Wo möglich Bibliotheken oder strukturierte Ausgaben (PowerShell-Objekte) statt Text parsen |
 | Traceroute wird falsch gedeutet (Router antworten absichtlich langsam) | Verlust an Zwischen-Hops zählt nur, wenn er bis zum Ziel anhält; Regel steht im Agent-Prompt |
 | Traceroute-Ausgabe unterscheidet sich je System und Sprache | Nur IPs und Zeiten lesen (`-d`/`-n`), Tests mit deutschen und englischen Beispielausgaben |

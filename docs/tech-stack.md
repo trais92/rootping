@@ -1,7 +1,7 @@
 # Technische Grundlage (Tech-Stack)
 
 > Sprint 0 · Stand **26.11.2026** · gehört zu [projektplan.md](projektplan.md), [probes.md](probes.md), [datenmodell.md](datenmodell.md), [diagnose.md](diagnose.md)
-> Status: **Entschieden am 27.11.2026.** Kai hat alle Empfehlungen aus Abschnitt 5 (E1–E7) angenommen. ADR 006–010 sind angenommen, ADR-004 ist durch ADR-006 ersetzt.
+> Status: **Entschieden am 27.11.2026.** Alle Empfehlungen aus Abschnitt 5 (E1–E7) sind angenommen. ADR 006–010 sind angenommen, ADR-004 ist durch ADR-006 ersetzt.
 
 Dieses Dokument prüft jeden Baustein der bisherigen Technik-Planung gegen aktuelle Alternativen und gibt pro Bereich eine Empfehlung mit Begründung und Quellen. Wo der bisherige Plan schon die beste Wahl ist, steht das ausdrücklich da.
 
@@ -20,12 +20,12 @@ Dieses Dokument prüft jeden Baustein der bisherigen Technik-Planung gegen aktue
 
 **Grenzen (ehrlich)**
 
-- **Kein Windows-Rechner verfügbar.** Alle Windows-Aussagen stützen sich auf Microsoft-Doku und Quellcode, nicht auf eigene Läufe. Die GitHub-Windows-Runner helfen hier nur bedingt, weil sie **als Administrator laufen** [Q37]. Ein „ohne Admin“-Test muss auf Kais PC in einem normalen (nicht erhöhten) Terminal laufen. Der Befehl dafür steht in Abschnitt 5.
+- **Kein Windows-Rechner verfügbar.** Alle Windows-Aussagen stützen sich auf Microsoft-Doku und Quellcode, nicht auf eigene Läufe. Die GitHub-Windows-Runner helfen hier nur bedingt, weil sie **als Administrator laufen** [Q37]. Ein „ohne Admin“-Test muss auf einem echten Windows-Rechner in einem normalen (nicht erhöhten) Terminal laufen. Der Befehl dafür steht in Abschnitt 5.
 - **Keine Claude-API-Aufrufe.** Es wurde nichts ausgegeben; Aussagen zur Anthropic-API stammen aus der offiziellen Doku und aus dem installierten SDK (Signaturen geprüft, T7).
 - **Externe Pings waren in der Testumgebung gesperrt.** Ping wurde gegen `127.0.0.1` getestet; Paketverlust wurde mit dem gesperrten Ziel `1.1.1.1` erzeugt (jedes Echo geht verloren). Das reicht für die Aussagen zu Rechten und Takt, nicht für echte Latenzwerte.
 - **Sekundärquellen zu Typprüfern** (Konformitätszahlen) stammen aus einem Blog vom April/Mai 2026 [Q31]; sie können sich seitdem verändert haben.
 
-**Legende:** ✅ bleibt wie geplant · 🔁 ändern · ➕ neu · ❓ Entscheidung durch Kai (alle am 27.11.2026 wie empfohlen getroffen, Abschnitt 5)
+**Legende:** ✅ bleibt wie geplant · 🔁 ändern · ➕ neu · ❓ offene Entscheidung (alle am 27.11.2026 wie empfohlen getroffen, Abschnitt 5)
 
 ---
 
@@ -36,7 +36,7 @@ Dieses Dokument prüft jeden Baustein der bisherigen Technik-Planung gegen aktue
 | 1 | Python-Version | 3.12+ | **Untergrenze 3.14, entwickelt wird auf 3.15**; CI testet beide | 🔁 ❓ |
 | 2 | Paketverwaltung | uv | **uv** (0.13), Lockfile, `exclude-newer = "7 days"` | ✅ ➕ |
 | 3 | Projektlayout | offen | **src-Layout**, Build-Backend `uv_build` | ➕ |
-| 4 | Linting/Formatierung | ruff | **ruff** mit Regeln, die genau Kais Grundregeln und die RootPing-Risiken abdecken | ✅ ➕ |
+| 4 | Linting/Formatierung | ruff | **ruff** mit Regeln, die genau die Grundregeln und die RootPing-Risiken abdecken | ✅ ➕ |
 | 5 | Typprüfung | offen | **Pyright** (verbindlich in CI); ty beobachten | ➕ ❓ |
 | 6 | Git-Hooks | offen | **prek** mit Standard-`.pre-commit-config.yaml` | ➕ |
 | 7 | Nebenläufigkeit | asyncio | **asyncio** mit `TaskGroup` und `asyncio.timeout`; eigener kleiner Scheduler statt APScheduler | ✅ |
@@ -171,7 +171,7 @@ docs/
 
 ### 3.4 Linting und Formatierung: ruff ✅ ➕
 
-**Empfehlung:** **ruff** als Linter und Formatierer. Zusätzlich zu den üblichen Regeln diese, weil sie genau RootPing-Risiken und Kais Grundregeln abdecken (alle Regelnamen mit `ruff rule` geprüft, T10):
+**Empfehlung:** **ruff** als Linter und Formatierer. Zusätzlich zu den üblichen Regeln diese, weil sie genau RootPing-Risiken und die Grundregeln des Projekts abdecken (alle Regelnamen mit `ruff rule` geprüft, T10):
 
 | Regel(n) | Prüft | Warum für RootPing |
 |---|---|---|
@@ -196,7 +196,7 @@ docs/
 
 **Verworfen**
 - *mypy* (2.4.1): funktioniert, aber geringere Konformität [Q31] und langsamer; kein Grund, es neu einzuführen.
-- *Pyrefly* (Meta, 1.5.0) und *basedpyright*: brauchbar, aber weniger verbreitet; beim Erklären im Bewerbungsgespräch ist „Pyright, dieselbe Engine wie in VS Code“ eingängiger.
+- *Pyrefly* (Meta, 1.5.0) und *basedpyright*: brauchbar, aber weniger verbreitet; „Pyright, dieselbe Engine wie in VS Code“ ist für die meisten Leser vertrauter.
 
 **Unsicher:** Die Konformitätszahlen sind von März 2026 und aus einem Blog [Q31]. ty entwickelt sich schnell; in einem halben Jahr kann die Empfehlung anders ausfallen. Deshalb ist der spätere Wechsel als Entscheidung E4 festgehalten (Abschnitt 5): Pyright jetzt, ty später erneut prüfen.
 
@@ -256,12 +256,12 @@ Darüber liegt ein **Takt-Treiber**: Pro Ziel startet er jede Sekunde ein `echo(
 - *`icmplib` überall:* scheitert unter Windows ohne Admin (B1).
 - *System-`ping` aufrufen (bisheriger Plan B):* ein neuer Prozess pro Echo, bei 1 Ping/s und 3–4 Zielen also 3–4 Prozessstarts pro Sekunde; Ausgabe je nach Sprache verschieden. Bleibt als **Notlösung** dokumentiert, falls die ICMP-API wider Erwarten scheitert.
 - *`ping3`* (5.1.6, gepflegt): nutzt ebenfalls Raw bzw. Datagram Sockets, also dasselbe Windows-Problem; zudem synchron.
-- *`ipscout`* (2.5.4): macht genau das Richtige (Linux-Ping-Socket, Windows über `iphlpapi.dll`, „Nothing needs elevation“) [Q18], ist aber erst seit **29.07.2026** auf PyPI, hat 19 Releases in 4 Monaten und einen einzelnen Maintainer [Q8]. Für den Kern des Projekts ist das ein zu hohes Lieferketten-Risiko, und eigener Code (~80 Zeilen) ist für das Bewerbungsgespräch wertvoller.
+- *`ipscout`* (2.5.4): macht genau das Richtige (Linux-Ping-Socket, Windows über `iphlpapi.dll`, „Nothing needs elevation“) [Q18], ist aber erst seit **29.07.2026** auf PyPI, hat 19 Releases in 4 Monaten und einen einzelnen Maintainer [Q8]. Für den Kern des Projekts ist das ein zu hohes Lieferketten-Risiko, und eigener Code (~80 Zeilen) ist überschaubar und vollständig nachvollziehbar.
 - *`winping`* (0.2.4): nutzt die Windows-ICMP-API, letztes Release **2019**, kein asyncio [Q8][Q19].
 - *TCP-Verbindungszeit statt ICMP:* misst etwas anderes, und Router haben oft keinen offenen Port (wie schon in ADR-004).
 
 **Unsicher**
-- Die Windows-Umsetzung ist **nicht selbst getestet** (kein Windows-Rechner). Microsoft-Doku [Q11][Q12] und das Verhalten von `ping.exe` sind eindeutig; trotzdem bleibt der Spike am Anfang von Sprint 1, jetzt mit klarer Erwartung. Er muss auf Kais PC **ohne erhöhte Rechte** laufen, weil GitHub-Windows-Runner als Administrator laufen [Q37] und dort auch der falsche Weg funktionieren würde.
+- Die Windows-Umsetzung ist **nicht selbst getestet** (kein Windows-Rechner). Microsoft-Doku [Q11][Q12] und das Verhalten von `ping.exe` sind eindeutig; trotzdem bleibt der Spike am Anfang von Sprint 1, jetzt mit klarer Erwartung. Er muss auf einem echten Windows-Rechner **ohne erhöhte Rechte** laufen, weil GitHub-Windows-Runner als Administrator laufen [Q37] und dort auch der falsche Weg funktionieren würde.
 - `IcmpSendEcho2` kann auch asynchron über ein Windows-Event arbeiten [Q11]. `asyncio.to_thread` ist einfacher; bei 3–4 Zielen und ≤ 2 s Timeout sind höchstens ~8 Threads gleichzeitig beschäftigt. Sollte das nicht reichen, ist der Event-Weg die Ausbaustufe.
 - IPv6 ist in v1 nicht vorgesehen (wie bisher implizit). Die Windows-API hat dafür eigene Funktionen (`Icmp6SendEcho2`) [Q11].
 
@@ -337,9 +337,9 @@ Darüber liegt ein **Takt-Treiber**: Pro Ziel startet er jede Sekunde ein `echo(
 
 **Empfehlung:** **Typer 0.29**, mit Obergrenze der Minor-Version in `pyproject.toml` (`typer>=0.29,<0.30`).
 
-**Begründung:** Kai hat Typer gewählt, es ist sehr verbreitet (FastAPI-Familie) und leicht lesbar. Zwei Neuerungen 2026, die man kennen sollte [Q35]: Seit **0.26.0 (26.05.2026)** bringt Typer Click als eigenen Quellcode mit, statt davon abzuhängen; seit **0.29.0 (09.11.2026)** nutzt Typer Pydantic zur Parameterprüfung. Typer ist weiterhin 0.x und hatte in diesem Jahr mehrere Releases mit „Breaking Changes“; deshalb die Obergrenze, das Lockfile hält die genaue Version fest.
+**Begründung:** Typer war schon im Plan gesetzt, ist sehr verbreitet (FastAPI-Familie) und leicht lesbar. Zwei Neuerungen 2026, die man kennen sollte [Q35]: Seit **0.26.0 (26.05.2026)** bringt Typer Click als eigenen Quellcode mit, statt davon abzuhängen; seit **0.29.0 (09.11.2026)** nutzt Typer Pydantic zur Parameterprüfung. Typer ist weiterhin 0.x und hatte in diesem Jahr mehrere Releases mit „Breaking Changes“; deshalb die Obergrenze, das Lockfile hält die genaue Version fest.
 
-**Verworfen:** *Cyclopts* (5.5, semantisch versioniert): technisch sehr gut und eine echte Alternative, aber weniger bekannt; kein Grund, Kais Wahl umzuwerfen. *argparse:* viel Handarbeit. *Click direkt:* mehr Boilerplate als Typer.
+**Verworfen:** *Cyclopts* (5.5, semantisch versioniert): technisch sehr gut und eine echte Alternative, aber weniger bekannt; kein Grund, die Wahl aus dem Plan umzuwerfen. *argparse:* viel Handarbeit. *Click direkt:* mehr Boilerplate als Typer.
 
 ### 3.15 Logging ➕
 
@@ -357,7 +357,7 @@ Darüber liegt ein **Takt-Treiber**: Pro Ziel startet er jede Sekunde ein `echo(
 
 **Begründung**
 - pytest-asyncio 1.0 (26.05.2025) hat die alte `event_loop`-Fixture entfernt; 1.4.1 hat Python 3.15 offiziell aufgenommen [Q36]. Viele Anleitungen im Netz zeigen noch den alten Stil; im Projekt nur den neuen verwenden.
-- **Hypothesis** (eigenschaftsbasiertes Testen) passt genau zu zwei Stellen, die sonst schwer vollständig zu testen sind: `summarize()` (z. B. „Verlust ist immer zwischen 0 und 100 %“, „Maximum ≥ Mittelwert“, „alles verloren ⇒ Verlust 100 %“) und die **Störungserkennung mit Hysterese** (z. B. „eine Störung wird nie in derselben Runde geöffnet und geschlossen“). Das ist im Bewerbungsgespräch ein gutes Beispiel für durchdachtes Testen, ohne viel Aufwand.
+- **Hypothesis** (eigenschaftsbasiertes Testen) passt genau zu zwei Stellen, die sonst schwer vollständig zu testen sind: `summarize()` (z. B. „Verlust ist immer zwischen 0 und 100 %“, „Maximum ≥ Mittelwert“, „alles verloren ⇒ Verlust 100 %“) und die **Störungserkennung mit Hysterese** (z. B. „eine Störung wird nie in derselben Runde geöffnet und geschlossen“). Das deckt viele Fälle ab, ohne viel Aufwand.
 - Wie in [probes.md](probes.md) geplant: Netzwerk in Unit-Tests immer ersetzen (`FakeProbe`, gefälschtes `echo()`).
 
 **Verworfen:** *pytest-xdist* (parallele Tests): bei dieser Testmenge unnötig. *Snapshot-Bibliotheken* (syrupy, inline-snapshot): für die Traceroute-Beispielausgaben reichen normale Fixture-Dateien.
@@ -376,7 +376,7 @@ Darüber liegt ein **Takt-Treiber**: Pro Ziel startet er jede Sekunde ein `echo(
 
 **Empfehlung:** Wie bisher **Markdown im Repo** mit **Mermaid**-Diagrammen (GitHub stellt beides direkt dar). Docstrings im **Google-Stil**, erzwungen durch ruff (`D`, 3.4). **Keine Doku-Website in v1.**
 
-**Begründung:** Für ein Bewerbungsprojekt liest man README und `docs/` direkt auf GitHub. Eine Website kostet Pflege ohne Mehrwert.
+**Begründung:** README und `docs/` liest man direkt auf GitHub. Eine Website kostet Pflege ohne Mehrwert.
 
 **Falls später eine Website gewünscht ist:** nicht mehr MkDocs. MkDocs 1.x hatte rund 18 Monate kein Release, das Repo ist seit 02.10.2026 für externe Issues/PRs geschlossen, MkDocs 2.0 ist inkompatibel mit Material und Plugins; das Material-Team empfiehlt seinen Nachfolger **Zensical** und hat Material nur noch bis **05.05.2027** in kritischer Wartung [Q34]. Zensical ist jung (0.1.3) [Q8].
 
@@ -395,7 +395,7 @@ Darüber liegt ein **Takt-Treiber**: Pro Ziel startet er jede Sekunde ein `echo(
 **Sicherheit:** Nur stdio (kein offener Netzwerk-Port), DB nur lesend (T6), aktive Werkzeuge (`ping_now`, `traceroute_now`) prüfen ihre Eingaben (nur einzelne Hosts, keine Adressbereiche) und haben das Rate-Limit aus [ADR-005](adr/005-traceroute-auf-anfrage.md).
 
 **Verworfen**
-- *FastMCP (eigenständiges Paket, 4.2)*: das eigenständige Projekt hat mehr Funktionen (u. a. für Hosting), aber RootPing braucht nur einen lokalen stdio-Server. Das offizielle SDK ist die neutralere Wahl und Kais ursprüngliche Entscheidung.
+- *FastMCP (eigenständiges Paket, 4.2)*: das eigenständige Projekt hat mehr Funktionen (u. a. für Hosting), aber RootPing braucht nur einen lokalen stdio-Server. Das offizielle SDK ist die neutralere Wahl und die ursprüngliche Entscheidung aus dem Plan.
 - *Streamable HTTP als Transport:* öffnet einen Port, braucht Authentifizierung; für lokale Nutzung mit Claude Desktop/Code unnötig.
 - *Agent spricht über MCP mit dem eigenen Server* (das Anthropic-SDK hat dafür Helfer, `anthropic.lib.tools.mcp`, T7): elegant („garantiert dieselben Werkzeuge“), aber ein zusätzlicher Prozess und eine Beta-Schnittstelle. Direkter Funktionsaufruf über `tools.py` erreicht dasselbe Ziel einfacher.
 
@@ -413,13 +413,13 @@ Darüber liegt ein **Takt-Treiber**: Pro Ziel startet er jede Sekunde ein `echo(
 
 | Option | Was es ist | Warum (nicht) für RootPing |
 |---|---|---|
-| **Eigene Schleife (Messages API)** ✔ | ~40 Zeilen: Anfrage, Werkzeug ausführen, Ergebnis zurück, bis fertig | Volle Kontrolle über genau die Dinge, die die Auswertung braucht: Höchstzahl Werkzeugaufrufe, Traceroute-Limit, Kosten und Tokens pro Schritt protokollieren, Abbruchgründe (`max_tokens`, `refusal`) sauber behandeln. **Im Gespräch voll erklärbar.** Keine Beta-Abhängigkeit. |
+| **Eigene Schleife (Messages API)** ✔ | ~40 Zeilen: Anfrage, Werkzeug ausführen, Ergebnis zurück, bis fertig | Volle Kontrolle über genau die Dinge, die die Auswertung braucht: Höchstzahl Werkzeugaufrufe, Traceroute-Limit, Kosten und Tokens pro Schritt protokollieren, Abbruchgründe (`max_tokens`, `refusal`) sauber behandeln. **Vollständig nachvollziehbar.** Keine Beta-Abhängigkeit. |
 | Tool Runner (`client.beta.messages.tool_runner`) | SDK-Helfer, der die Schleife übernimmt | Gute Alternative, spart ~20 Zeilen. Ist aber **Beta** im Python-SDK, und die Schleife ist hier gerade der Teil, den man zeigen und kontrollieren will. |
 | Claude Agent SDK (`claude-agent-sdk` 0.2.189) | Claude Code als Bibliothek, mit eingebauten Werkzeugen (Dateien lesen/schreiben, Bash, Websuche) [Q27] | Falsches Werkzeug: RootPing braucht genau **keine** Datei- und Shell-Werkzeuge auf dem Rechner des Nutzers. Das Windows-Wheel ist **178 MB** groß [Q8], weil es Claude Code mitbringt. Version 0.x. |
 | Claude Managed Agents | Anthropic betreibt Schleife und eine Sandbox in der Cloud; eigene Werkzeuge werden an den eigenen Rechner zurückgegeben | Die Werkzeuge müssen ohnehin **lokal** laufen (Router anpingen, lokale DB lesen). Managed Agents ist **Beta**, berechnet zusätzlich Laufzeit ($0,08 pro Session-Stunde [Q25]) und speichert den Verlauf bei Anthropic, bis man ihn löscht. Für einen kurzen, lokalen Diagnose-Lauf ist das mehr Infrastruktur als Nutzen. Es wäre eine legitime Alternative, wenn RootPing später als gehosteter Dienst laufen soll. |
 | Frameworks (LangChain, PydanticAI, …) | Abstraktion über mehrere Anbieter | Zusätzliche Schicht ohne Nutzen, da nur Claude verwendet wird; verdeckt genau das, was das Projekt zeigen soll. |
 
-**Modellwahl ❓:** Die Modellübersicht von Anthropic empfiehlt **Claude Opus 5.5** (`claude-opus-5-5`) als Einstiegsmodell, wenn man unsicher ist [Q45, abgerufen 26.11.2026]. Für die Auswertung bietet sich an, **dasselbe Szenario-Set zusätzlich mit Sonnet 5.5 und Haiku 5.5** laufen zu lassen. Das beantwortet die im Gespräch naheliegende Frage „Braucht man dafür das große Modell?“ mit Zahlen. Kai hat das am 27.11.2026 so entschieden (E6, Abschnitt 5).
+**Modellwahl ❓:** Die Modellübersicht von Anthropic empfiehlt **Claude Opus 5.5** (`claude-opus-5-5`) als Einstiegsmodell, wenn man unsicher ist [Q45, abgerufen 26.11.2026]. Für die Auswertung bietet sich an, **dasselbe Szenario-Set zusätzlich mit Sonnet 5.5 und Haiku 5.5** laufen zu lassen. Das beantwortet die naheliegende Frage „Braucht man dafür das große Modell?“ mit Zahlen. Entschieden am 27.11.2026 (E6, Abschnitt 5).
 
 **Weitere Einstellungen (aus der Anthropic-Doku):** Auf Opus 5.5 lässt sich das Nachdenken nicht abschalten; gesteuert wird über `output_config.effort` (Standard dort `medium`; Nachdenken adaptiv und immer an [Q45]), der Wert kommt aus der Konfiguration. Ein serverseitiger Fallback bei Ablehnungen (`fallbacks`) existiert als Beta; bei Netzwerkdiagnosen sind Ablehnungen unwahrscheinlich, der Parameter kann trotzdem konfigurierbar vorgesehen werden. `stop_reason` wird vor dem Lesen des Inhalts immer geprüft.
 
@@ -457,7 +457,7 @@ Darüber liegt ein **Takt-Treiber**: Pro Ziel startet er jede Sekunde ein `echo(
 
 ## 4. Auswirkungen auf die bestehende Doku
 
-Nach Kais Entscheidung (27.11.2026) sind alle Änderungen dieser Tabelle umgesetzt. Ausnahme: Das Risiko „Ping ohne Admin“ im Projektplan bleibt offen, bis der Windows-Spike in Sprint 1 es bestätigt.
+Nach der Entscheidung vom 27.11.2026 sind alle Änderungen dieser Tabelle umgesetzt. Ausnahme: Das Risiko „Ping ohne Admin“ im Projektplan bleibt offen, bis der Windows-Spike in Sprint 1 es bestätigt.
 
 | Datei | Änderung | Grund |
 |---|---|---|
@@ -471,7 +471,7 @@ Nach Kais Entscheidung (27.11.2026) sind alle Änderungen dieser Tabelle umgeset
 
 ## 5. Entscheidungen (getroffen am 27.11.2026)
 
-Kai hat am 27.11.2026 **alle Empfehlungen angenommen**. Die Spalte „Empfehlung“ ist damit die Entscheidung.
+Am 27.11.2026 wurden **alle Empfehlungen angenommen**. Die Spalte „Empfehlung“ ist damit die Entscheidung.
 
 | # | Frage | Optionen | Empfehlung = Entscheidung |
 |---|---|---|---|
@@ -483,7 +483,7 @@ Kai hat am 27.11.2026 **alle Empfehlungen angenommen**. Die Spalte „Empfehlung
 | E6 | **Modelle in der Auswertung** | A) nur Opus 5.5 · B) Opus 5.5 + Sonnet 5.5 + Haiku 5.5 im Vergleich | **B**, wenn das Budget passt: macht die Auswertung aussagekräftiger |
 | E7 | **DNS „system“ unter Linux** | A) zusätzliches Ziel „gateway“ · B) so lassen und Grenze dokumentieren | **A** |
 
-**Ein Test, den Kai sofort selbst machen kann (2 Minuten, Windows, normales Terminal ohne „Als Administrator ausführen“):**
+**Ein Test, den man sofort selbst machen kann (2 Minuten, Windows, normales Terminal ohne „Als Administrator ausführen“):**
 
 ```powershell
 uv run --no-project --with icmplib python -c "from icmplib import ping; print(ping('1.1.1.1', count=2, privileged=False))"
