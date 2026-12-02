@@ -431,3 +431,7 @@ td .why { color: var(--bad); }
 .level-tag { position: absolute; top: -9px; right: 8px; background: var(--accent); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 11px; }
 .level-arrow { align-self: center; color: var(--ink-3); font-size: 18px; }
 @media (max-width: 640px) { .level-arrow { display: none; } }
+
+/* Überschrittene Werte (schlimmste Runden): rot, Schwelle im Tooltip. */
+td.over { color: var(--bad); font-weight: 600; cursor: help; }
+.table-wrap.compact td, .table-wrap.compact th { padding: 4px 8px; font-size: 12.5px; }
