@@ -49,7 +49,7 @@ Folge: Labor aus Linux-Netzwerk-Namespaces ohne root statt Docker Compose ([ADR-
 - [x] Nach einem Lauf (auch nach Fehler oder Abbruch) bleiben keine Namespaces oder Prozesse zurück; das echte Netz bleibt unberührt.
 - [x] Die 14 Szenarien im Code entsprechen der Tabelle in diagnose.md (Test).
 - [x] `rootping lab demo` läuft unter Windows und Linux ohne zusätzliche Programme.
-- [ ] Workflow `labor.yml` grün: Labor ohne root, zwei kurze Läufe richtig zugeordnet, Labor im Docker-Container.
+- [x] Workflow `labor.yml` grün: Labor ohne root, zwei kurze Läufe richtig zugeordnet, Labor im Docker-Container.
 - [ ] `rootping lab check` auf einem Windows-Rechner in WSL2 oder mit Docker Desktop erfolgreich.
 - [ ] Git-Tag `baseline-v1` gesetzt, bevor der erste vollständige Laborlauf startet.
 
@@ -61,6 +61,6 @@ Wie im [Projektplan](../projektplan.md#8-arbeitsweise): Akzeptanzkriterien erfü
 
 | Punkt | Stand |
 |---|---|
-| Erste echte Läufe | In einer Linux-Umgebung ohne netem-Modul liefen Aufbau, Pings, DNS und die DNS-Szenarien echt: `dns_router_aus` richtig als `dns` erkannt (nach 80 s), ohne Fehlalarm. netem selbst prüft der Workflow `labor.yml`. |
+| Erste echte Läufe | Workflow `labor.yml` auf Ubuntu ohne root: alle Prüfschritte OK (netem 100 ms → Ping 100,3 ms; Filter: Router 50,2 ms, Ziel A 0,1 ms), `provider_latenz` nach 20 s und `dns_router_aus` nach 80 s richtig erkannt, keine Fehlalarme; dieselbe Prüfung im Docker-Container ebenfalls OK. Zusätzlich in einer Linux-Umgebung ohne netem-Modul: `dns_router_aus` und `dns_aus` richtig. |
 | Demo, alle 14 Szenarien | 11 von 14 Treffern der Regeln, wie vorab erwartet: `kombiniert` nennt nur eine Ursache, `router_ping_langsam` wird als Heimnetz fehlgedeutet, `grenzwert` bleibt meist unter der Schwelle (diagnose.md, Szenarien 9, 11, 14). |
 | Erkenntnis | Kurze Störungsphasen reichen für DNS nicht: DNS wird alle 30 s gemessen, eine Störung braucht 3 auffällige Runden hintereinander oder 4 in 2 Minuten. Unter etwa 150 s Störung wird ein DNS-Ausfall nicht erkannt. |
