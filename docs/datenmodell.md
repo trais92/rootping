@@ -5,7 +5,7 @@
 > **Umgesetzt in Sprint 1** (Migration `001_initial.sql`): `measurements`, `network_contexts`, `events`.
 > **Umgesetzt in Sprint 2** (Migration `002_incidents_diagnoses.sql`): `incidents`, `diagnoses` und ein Index auf `measurements (ts)`. Wie sie gefüllt werden: [erkennung.md](erkennung.md).
 > **Ergänzt am 01.12.2026** (Migration `003_device_in_context.sql`): `network_contexts` merkt sich auch Rechnername und eigene IP.
-> `lab_runs` und `traceroutes` folgen als eigene Migrationen in den Sprints, die sie brauchen.
+> `lab_runs` und `incidents.lab_run_id` gibt es seit Migration 004 (Sprint 4, [labor.md](labor.md)); `traceroutes` folgt als eigene Migration, wenn es gebraucht wird.
 
 RootPing speichert alles in **einer SQLite-Datei**. Dieses Dokument beschreibt, welche Tabellen es gibt, warum sie so aussehen und wie man sie später ändert.
 
@@ -115,7 +115,7 @@ Ein Ping mit teilweisem Verlust ist `ok = 1` ohne `error`; der Verlust steht in 
 | `end_reason` | TEXT, leer erlaubt | `resolved` | Warum sie endete: `resolved` (wieder unauffällig), `gap`, `network_change`, `service_stop`. Nur zusammen mit `end_ts` gefüllt (CHECK). *Neu in Sprint 2.* |
 | `trigger` | TEXT (JSON) | siehe unten | Was die Erkennung ausgelöst hat |
 | `context_id` | INTEGER FK, leer erlaubt | 3 | In welchem Netz (leer ohne Netz) |
-| `lab_run_id` | INTEGER FK, leer erlaubt | 2 | Nur im Labor. **Noch nicht angelegt:** kommt mit `lab_runs` im Labor-Sprint (`ALTER TABLE … ADD COLUMN`). |
+| `lab_run_id` | INTEGER FK, leer erlaubt | 2 | Nur im Labor: zu welchem Laborlauf die Störung gehört. Angelegt mit Migration 004 (`ALTER TABLE … ADD COLUMN`); außerhalb des Labors immer leer. |
 
 Beispiel für `trigger`:
 
@@ -153,11 +153,11 @@ Pro Netzwerk-Kontext ist höchstens eine Störung gleichzeitig offen ([erkennung
 | Spalte | Typ | Beispiel | Bedeutung |
 |---|---|---|---|
 | `id` | INTEGER PK | 2 | |
-| `scenario` | TEXT | `provider_loss_30` | Name des Szenarios |
+| `scenario` | TEXT | `provider_verlust` | Name des Szenarios ([diagnose.md](diagnose.md#testszenarien-fürs-labor)) |
 | `expected_layer` | TEXT | `provider` | Ground Truth (Hauptursache) |
-| `expected_other` | TEXT (JSON), leer erlaubt | `["dns"]` | Weitere erwartete Ursachen |
-| `start_ts` / `end_ts` | TEXT | | Zeitraum |
-| `params` | TEXT (JSON) | `{"netem": "loss 30%"}` | netem-Einstellungen |
+| `expected_other` | TEXT (JSON), Standard `[]` | `["dns"]` | Weitere erwartete Ursachen |
+| `start_ts` / `end_ts` | TEXT | | Beginn und Ende der **Störungsphase** (nicht des ganzen Laufs) |
+| `params` | TEXT (JSON) | `{"faults": ["wan: loss 5%"], "repeat": 1, "git": "baseline-v1"}` | Störungen, Nummer der Wiederholung, Dauer der Phasen, Programmstand; `mode: "simulation"` bei `rootping lab demo` |
 
 ### `traceroutes`
 

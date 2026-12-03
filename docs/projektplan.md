@@ -13,7 +13,7 @@
 
 **Lösung:** RootPing misst im Hintergrund wenige, aussagekräftige Werte, speichert sie in SQLite und erkennt Störungen. Bei einer Störung grenzt ein Claude-Agent die Ursache Schicht für Schicht ein und belegt jede Aussage mit Messwerten. Über einen MCP-Server kann man dieselben Daten aus Claude Desktop oder Claude Code heraus befragen.
 
-**Das Herzstück:** Eine Störungssimulation (Docker + `tc netem`) erzeugt Fehler mit bekannter Ursache. Damit wird gemessen, wie oft der KI-Agent die richtige Ursache findet, im Vergleich zu einem einfachen regelbasierten Entscheidungsbaum.
+**Das Herzstück:** Eine Störungssimulation (`tc netem` in Linux-Namespaces, [labor.md](labor.md)) erzeugt Fehler mit bekannter Ursache. Damit wird gemessen, wie oft der KI-Agent die richtige Ursache findet, im Vergleich zu einem einfachen regelbasierten Entscheidungsbaum.
 
 **Schwerpunkte:**
 - Agent mit Werkzeugen (Tool Use) und MCP-Server praktisch umgesetzt
@@ -39,10 +39,10 @@
 | Regel-Baseline (Entscheidungsbaum) | Wochenbericht, Desktop-Benachrichtigungen |
 | Claude-Agent mit Werkzeugen | Releases für alle Systeme |
 | MCP-Server (gleiche Werkzeuge) | |
-| Störungslabor (Docker + netem) und Auswertung | |
+| Störungslabor (netem in Linux-Namespaces, Docker für Windows, Demo für alle) und Auswertung | |
 | Lokale Weboberfläche, nur lesend (Verlauf, Störungen, Diagnosen, Auswertung), vorgezogen in Sprint 3 | |
 
-Zielplattformen: **Windows und Linux**. RootPing selbst (Messungen, Erkennung, Agent, MCP) läuft auf beiden. Das Störungslabor bleibt in Linux-Containern, denn `tc netem` gibt es nur unter Linux; unter Windows läuft es über Docker Desktop (WSL2).
+Zielplattformen: **Windows und Linux**. RootPing selbst (Messungen, Erkennung, Agent, MCP) läuft auf beiden. Das Störungslabor braucht einen Linux-Kern, denn `tc netem` gibt es nur unter Linux; unter Windows läuft es in Docker Desktop oder WSL2. Ohne beides zeigt `rootping lab demo` die Szenarien simuliert ([ADR-016](adr/016-labor-mit-linux-namespaces.md)).
 
 **Was Windows konkret bedeutet:**
 - Plattformabhängiges ist in einem kleinen Modul gekapselt (`platform/windows.py`, `platform/linux.py`). Das betrifft vor allem die **Gateway-Erkennung** (Linux: `/proc/net/route`, Windows: `GetAdaptersAddresses` + `GetBestRoute`, beides ohne Unterprozess, siehe [netzwerk.md](netzwerk.md)).
@@ -138,7 +138,7 @@ flowchart LR
 | CLI | `typer` | `rootping run`, `check`, `status`, `analyze` (später `trace`) |
 | KI | Anthropic Python SDK 2.x, Messages API mit eigener Agent-Schleife, Modell konfigurierbar | Tool Use, strukturierte Ausgabe, voll erklärbar (ADR-008) |
 | MCP | Offizielles MCP Python SDK 2.x, nur stdio, nur lesend | Werkzeuge wiederverwenden (ADR-009) |
-| Labor | Docker Compose + `tc netem` | Reproduzierbare Störungen |
+| Labor | Linux-Netzwerk-Namespaces + `tc netem`, ohne root; Docker-Image für Windows; Demo-Simulation | Reproduzierbare Störungen, für jeden ausprobierbar (ADR-016) |
 | Plattform | `platformdirs`, eigenes `platform/`-Modul | Windows und Linux sauber getrennt |
 | CI | GitHub Actions (Windows + Linux) | Tests bei jedem PR auf beiden Systemen |
 
@@ -152,7 +152,7 @@ flowchart LR
 | 1 | Erste Messwerte | Gerüst + CI (Windows + Linux), Ping-Spike auf Windows, drei Messungen, SQLite, `rootping run` |
 | 2 | Erkennen und Regeln | Vorfallerkennung, Regel-Baseline, `rootping status` und `analyze`, Szenarien als Simulation |
 | 3 | Oberfläche | Lese-Werkzeuge in `tools/` ([ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md)), darauf eine lokale Weboberfläche, nur lesend: Übersicht, Verlauf mit Schwellen und Störungen, Störungen mit Regel-Diagnose, Netz und Geräte ([architektur.md](architektur.md#geplant-oberfläche-agent-und-mcp)). Spalte „Agent“ und Seite „Auswertung“ bleiben leer, bis es Daten dafür gibt |
-| 4 | Störungslabor | **Zuerst ein Spike (½ Tag):** netem in Docker unter Windows (WSL2); klappt das nicht, läuft das Labor in GitHub Actions auf Ubuntu. Danach Docker-Topologie, 14 Szenarien mit netem, ein Lauf = eine Datenbank, Regeln gegen echte netem-Störungen, Stand `baseline-v1` einfrieren |
+| 4 | Störungslabor | **Zuerst ein Spike (½ Tag):** netem unter Windows. Danach Topologie aus Linux-Namespaces ([ADR-016](adr/016-labor-mit-linux-namespaces.md)), 14 Szenarien mit netem, ein Lauf = eine Datenbank, `rootping lab demo` für Rechner ohne Linux, Docker-Image, Regeln gegen echte netem-Störungen, Stand `baseline-v1` einfrieren |
 | 5 | KI-Diagnose | In dieser Reihenfolge: Agent-Schleife mit Limits über die Werkzeuge aus `tools/`, dazu die Live-Werkzeuge, `rootping diagnose --agent`, Stand `agent-v1` einfrieren, Auswertungslauf |
 | 6 | Beweisen | Auswertung (Tabelle + Konfusionsmatrix pro Szenario), Agent-Diagnosen und Auswertung in der Oberfläche, MCP-Server über `tools/`, README mit Demo. Traceroute nur, wenn Zeit bleibt |
 
@@ -163,6 +163,8 @@ flowchart LR
 **Stand Sprint 2 (29.11.2026):** Reihenfolge getauscht (29.11.): Erkennen und Regeln kamen vor das Labor. Umgesetzt sind Auffälligkeit, Störungserkennung, Regel-Baseline, `rootping status` und `rootping analyze` sowie alle 10 Szenarien als Simulation ([erkennung.md](erkennung.md), [ADR-013](adr/013-auswertung-aus-der-datenbank.md)).
 
 **Warum die Reihenfolge getauscht wurde:** Ursprünglich kam das Labor zuerst, weil es das größte technische Risiko ist. Mit der Erkennung zuerst kann RootPing aber schon jetzt im Alltag echte Störungen festhalten, und die Regeln lassen sich an echten Daten einstellen (`rootping analyze`). Das Labor (nach der Umplanung vom 02.12.2026 in Sprint 4) prüft dann fertige Regeln gegen echte netem-Störungen, statt auf sie zu warten. Das Risiko bleibt: Hakt das Labor, fehlt die Zeit am Ende. Gegenmaßnahme: Die Szenarien sind schon als Simulation da (`tests/labsim.py`), sodass die Auswertung notfalls auf Simulation plus echten Daten beruht.
+
+**Stand Sprint 4 (03.12.2026):** Der Spike ergab: Auf einem typischen Windows-Rechner fehlt Docker, aber netem läuft in WSL2 sogar ohne root in einem eigenen Namespace. Das Labor besteht deshalb aus Linux-Netzwerk-Namespaces statt Docker-Containern und braucht kein root ([ADR-016](adr/016-labor-mit-linux-namespaces.md)). Damit auch andere es auf ihrem eigenen Windows-PC ausprobieren können, gibt es zwei weitere Wege: `rootping lab demo` (dieselben Szenarien simuliert, ohne jede Installation) und ein Docker-Image mit demselben Labor-Code. Details in [labor.md](labor.md) und der [Sprint-Doku](sprints/sprint-4-stoerungslabor.md).
 
 **Anpassung nach Sprint 2 (02.12.2026):**
 - **Szenarien 11 bis 14** ergänzt: Alltagsfälle, die nicht nur aus sauberen Einzelfehlern bestehen ([diagnose.md](diagnose.md#warum-die-szenarien-11-bis-14-ergänzt-02122026)).
@@ -203,7 +205,7 @@ Klassischer Rahmen (dieser Plan, Meilensteine, Risiken, ADRs) plus **Kanban mit 
 | Systembefehle liefern je nach Sprache andere Ausgaben (deutsches vs. englisches Windows) | Wo möglich Bibliotheken oder strukturierte Ausgaben (PowerShell-Objekte) statt Text parsen |
 | Traceroute wird falsch gedeutet (Router antworten absichtlich langsam) | Verlust an Zwischen-Hops zählt nur, wenn er bis zum Ziel anhält; Regel steht im Agent-Prompt |
 | Traceroute-Ausgabe unterscheidet sich je System und Sprache | Nur IPs und Zeiten lesen (`-d`/`-n`), Tests mit deutschen und englischen Beispielausgaben |
-| Labor mit netem funktioniert nicht wie gedacht (Rechte, Docker-Netzwerke, WSL2-Kernel unter Windows) | Spike am ersten Tag von Sprint 4; Container mit `NET_ADMIN`; Ausweg: Labor läuft in GitHub Actions auf Ubuntu (netem verfügbar, Lauf zugleich als Nachweis); notfalls nur ein Container mit netem auf dem eigenen Interface; Szenarien gibt es schon als Simulation |
+| Labor mit netem funktioniert nicht wie gedacht (Rechte, Docker-Netzwerke, WSL2-Kernel unter Windows) | **Eingetreten nur teilweise:** Spike am 03.12.2026, Lösung mit Namespaces ohne root (ADR-016). Ursprüngliche Gegenmaßnahmen: Container mit `NET_ADMIN`; Ausweg: Labor läuft in GitHub Actions auf Ubuntu (netem verfügbar, Lauf zugleich als Nachweis); notfalls nur ein Container mit netem auf dem eigenen Interface; Szenarien gibt es schon als Simulation |
 | Auswertung wird unbewusst auf das Ergebnis zugeschnitten | Bewertung, Szenarien und erwartete Schichten vorab festgelegt; Regeln und Prompt vor den Laborläufen eingefroren ([auswertung.md](auswertung.md)) |
 | Messungen laufen nur gegen das echte Netz | Ziele immer aus der Konfiguration, nie fest im Code (Probe-Schnittstelle) |
 | Fehlalarme durch Laptop-Ruhezustand | Zeitsprünge erkennen, als „Messlücke“ markieren statt als Störung |

@@ -80,6 +80,8 @@ convention = "google"
 [tool.ruff.lint.per-file-ignores]
 # Tests dokumentieren sich über ihre Namen; ein Modul-Docstring reicht.
 "tests/**" = ["D100", "D101", "D102", "D103", "D104", "D105", "D107"]
+# Das Labor steuert ip, tc, unshare und mount als Unterprozesse (docs/labor.md).
+"src/rootping/lab/**" = ["S603", "S607"]
 
 # --- Pyright ----------------------------------------------------------------
 [tool.pyright]

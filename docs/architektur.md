@@ -61,6 +61,7 @@ flowchart LR
 | `analysis/report.py` | Texte für `status` und `analyze` | sich die Ausgabe ändert | [erkennung.md](erkennung.md#befehle) |
 | `tools/` | Lese-Schicht: lesende Werkzeuge über die Datenbank, feste Rückgabetypen (Pydantic) | ein Werkzeug dazukommt | [werkzeuge.md](werkzeuge.md) |
 | `web/` | Weboberfläche: Server (`server.py`) und statische Seite (`static/`) | sich eine Seite oder Route ändert | [weboberflaeche.md](weboberflaeche.md) |
+| `lab/` | Störungslabor: Szenarien, Namespaces und `tc`, Laborlauf, Demo-Simulation, Vorschau, Befehle `rootping lab …`; läuft getrennt vom Messdienst | sich ein Szenario oder das Labornetz ändert | [labor.md](labor.md) |
 | `logsetup.py` | Logging in Konsole (stderr) und Datei | selten | – |
 | `timeutil.py` | Zeitstempel in UTC und genau einem Format | nie | [datenmodell.md](datenmodell.md) |
 

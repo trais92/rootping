@@ -193,3 +193,26 @@ class Diagnosis:
     tokens_out: int | None = None
     cost_usd: float | None = None
     id: int | None = None
+
+
+@dataclass(frozen=True)
+class LabRun:
+    """Ein Laborlauf (Zeile in ``lab_runs``, ``docs/labor.md``).
+
+    Attributes:
+        scenario: Name des Szenarios, z. B. ``"provider_verlust"``.
+        expected_layer: Erwartete Hauptursache (Ground Truth).
+        start_ts: Beginn der Störungsphase.
+        end_ts: Ende der Störungsphase.
+        expected_other: Weitere erwartete Ursachen (kombinierte Szenarien).
+        params: Störungen, Dauer der Phasen und Programmstand (als JSON gespeichert).
+        id: Laufende Nummer in der Datenbank (``None`` vor dem Speichern).
+    """
+
+    scenario: str
+    expected_layer: Layer
+    start_ts: datetime
+    end_ts: datetime
+    expected_other: list[Layer] = field(default_factory=list[Layer])
+    params: dict[str, Any] = field(default_factory=dict[str, Any])
+    id: int | None = None

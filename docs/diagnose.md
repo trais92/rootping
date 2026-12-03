@@ -116,15 +116,15 @@ Beim Programmieren mussten einige Punkte genauer gefasst werden. Die Gründe ste
 
 ## Testszenarien fürs Labor
 
-**Aufbau:**
+**Aufbau** (umgesetzt in Sprint 4 mit Linux-Netzwerk-Namespaces, Details in [labor.md](labor.md)):
 
 ```
-[ client ] ── lan ── [ router ] ── wan ── [ ziel-a ]   Ping-Ziel
- RootPing              DNS-Weiterleitung   [ ziel-b ]   Ping-Ziel
-                       (dnsmasq)           [ dns ]      dnsmasq
+[ client ] ── lan ── [ router ] ── wan ── [ isp ] ─┬─ [ ziel_a ]  Ping-Ziel
+ RootPing              DNS-Weiterleitung           ├─ [ ziel_b ]  Ping-Ziel
+                                                   └─ [ dns ]     DNS-Server
 ```
 
-netem wird auf dem jeweiligen Interface gesetzt: `lan` für Heimnetz-Fehler, `wan` für Provider-Fehler, direkt an `ziel-b` oder `dns` für Ziel- und DNS-Fehler. Wie ein echter Heimrouter leitet der Labor-Router DNS-Anfragen weiter; so gibt es wie zu Hause einen Router-DNS (Ziel `gateway`) und einen „öffentlichen“ DNS.
+netem wird auf dem jeweiligen Abschnitt gesetzt: `lan` für Heimnetz-Fehler, `wan` für Provider-Fehler, direkt an `ziel_b` oder `dns` für Ziel- und DNS-Fehler. Wie ein echter Heimrouter leitet der Labor-Router DNS-Anfragen weiter; so gibt es wie zu Hause einen Router-DNS (Ziel `gateway`) und einen „öffentlichen“ DNS. DNS-Server und Weiterleitung sind kleine Python-Dienste statt `dnsmasq` ([ADR-016](adr/016-labor-mit-linux-namespaces.md)).
 
 | # | Szenario | netem / Aktion | Erwartete Schicht |
 |---|---|---|---|
@@ -158,7 +158,7 @@ Die Szenarien 1 bis 10 sind fast alle saubere Einzelfehler, für die der Entsche
 
 Die erwartete Schicht von Szenario 11 ist `keine_stoerung`, weil die Weiterleitung, also das, was Nutzer spüren, ungestört ist. Eine Regel „Router auffällig, aber Internet sauber → keine Störung“ ließe sich leicht ergänzen. Sie kommt aber nicht nachträglich in die eingefrorene Baseline; wird sie ergänzt, erscheint sie als „Regeln v2“ ([auswertung.md](auswertung.md#was-eingefroren-wird)).
 
-In `tests/labsim.py` gibt es bisher nur die Szenarien 1 bis 10. Die neuen kommen mit dem Labor in Sprint 4 dazu.
+Alle 14 Szenarien stehen in `src/rootping/lab/scenarios.py` und laufen im echten Labor (`rootping lab run`) und in der Demo (`rootping lab demo`). Die ältere Entwicklungs-Simulation `tests/labsim.py` kennt weiterhin nur 1 bis 10.
 
 ## Kennzahlen der Auswertung
 

@@ -34,6 +34,7 @@ from rootping.analysis.model import (
     EndReason,
     Event,
     Incident,
+    LabRun,
     Layer,
     Measurement,
     Source,
@@ -49,6 +50,9 @@ SLOW_COMMIT_MS = 50.0
 
 INCIDENT_SCHEMA_VERSION = 2
 """Ab dieser Schema-Version gibt es ``incidents`` und ``diagnoses`` (Migration 002)."""
+
+LAB_SCHEMA_VERSION = 4
+"""Ab dieser Schema-Version gibt es ``lab_runs`` und ``incidents.lab_run_id`` (Migration 004)."""
 
 _MIGRATION_NAME = re.compile(r"^(\d{3})_[a-z0-9_]+\.sql$")
 
@@ -277,6 +281,13 @@ class Storage:
         return NetworkContext(
             row["gateway"], row["interface"], row["vpn"], host=row["host"], local_ip=row["local_ip"]
         )
+
+    def lab_runs(self) -> list[LabRun]:
+        """Gibt alle Laborläufe zurück, ältester zuerst (leer bei Schema-Version unter 4)."""
+        if self.schema_version() < LAB_SCHEMA_VERSION:
+            return []
+        rows = self._conn.execute("SELECT * FROM lab_runs ORDER BY id")
+        return [_to_lab_run(row) for row in rows]
 
     def has_incident_tables(self) -> bool:
         """Ob die Tabellen für Störungen und Diagnosen existieren (Schema-Version ab 2).
@@ -570,6 +581,37 @@ class Storage:
             )
         return int(cursor.lastrowid or 0)
 
+    def add_lab_run(self, run: LabRun) -> int:
+        """Speichert einen Laborlauf und ordnet ihm alle noch freien Störungen zu.
+
+        Im Labor schreibt jeder Lauf in eine eigene Datenbank. Alle Störungen darin
+        ohne Laborlauf gehören deshalb zu diesem Lauf (``docs/labor.md``).
+
+        Args:
+            run: Der Laborlauf; ``run.id`` wird ignoriert.
+
+        Returns:
+            Die ID des Laborlaufs.
+        """
+        with self._transaction():
+            cursor = self._conn.execute(
+                "INSERT INTO lab_runs (scenario, expected_layer, expected_other, start_ts, "
+                "end_ts, params) VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    run.scenario,
+                    run.expected_layer.value,
+                    json.dumps([layer.value for layer in run.expected_other]),
+                    to_iso(run.start_ts),
+                    to_iso(run.end_ts),
+                    json.dumps(run.params, ensure_ascii=False),
+                ),
+            )
+            run_id = int(cursor.lastrowid or 0)
+            self._conn.execute(
+                "UPDATE incidents SET lab_run_id = ? WHERE lab_run_id IS NULL", (run_id,)
+            )
+        return run_id
+
     @contextmanager
     def _transaction(self) -> Iterator[None]:
         """Alles im Block gilt ganz oder gar nicht: Commit am Ende, Rollback bei Fehler.
@@ -661,6 +703,19 @@ def _to_diagnosis(row: sqlite3.Row) -> Diagnosis:
         cost_usd=row["cost_usd"],
         duration_ms=row["duration_ms"],
         created_ts=from_iso(row["created_ts"]),
+    )
+
+
+def _to_lab_run(row: sqlite3.Row) -> LabRun:
+    """Wandelt eine Zeile aus ``lab_runs`` in einen :class:`LabRun` um."""
+    return LabRun(
+        id=row["id"],
+        scenario=row["scenario"],
+        expected_layer=Layer(row["expected_layer"]),
+        expected_other=[Layer(v) for v in json.loads(row["expected_other"])],
+        start_ts=from_iso(row["start_ts"]),
+        end_ts=from_iso(row["end_ts"]),
+        params=json.loads(row["params"]),
     )
 
 

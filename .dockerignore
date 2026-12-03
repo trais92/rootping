@@ -1,0 +1,11 @@
+# Nicht ins Labor-Image (lab/Dockerfile): lokale Umgebung und Ergebnisse.
+.venv/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+*.db
+*.db-wal
+*.db-shm
+config.toml
+rootping-lab/
