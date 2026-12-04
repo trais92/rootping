@@ -4,7 +4,7 @@ Ein schlankes Netzwerk-Diagnose-Tool mit KI-Agent. RootPing misst Ping (Router u
 
 Über simulierte Netzwerkfehler (netem) wird verglichen, wie gut die KI gegenüber festen Regeln abschneidet.
 
-> **Status:** Sprint 3 von 6 (Weboberfläche, [Sprint-Doku](docs/sprints/sprint-3-weboberflaeche.md)). Der Messdienst misst Ping zum Router und ins Internet (1 Echo pro Sekunde, zusammengefasst alle 10 s mit Mittelwert, Höchstwert, Verlust und Jitter) und DNS, speichert alles in SQLite und erkennt Störungen. Eine Regel-Diagnose bestimmt die Ursache (Heimnetz, Provider, einzelnes Ziel oder DNS). `rootping web` zeigt alles in einer lokalen Weboberfläche. Es folgen das Störungslabor (Sprint 4), die KI-Diagnose (Sprint 5) und die Auswertung mit MCP-Server (Sprint 6), siehe [Projektplan](docs/projektplan.md).
+> **Status:** Sprint 4 von 6 (Störungslabor, [Sprint-Doku](docs/sprints/sprint-4-stoerungslabor.md)). Der Messdienst misst Ping zum Router und ins Internet (1 Echo pro Sekunde, zusammengefasst alle 10 s mit Mittelwert, Höchstwert, Verlust und Jitter) und DNS, speichert alles in SQLite und erkennt Störungen. Eine Regel-Diagnose bestimmt die Ursache (Heimnetz, Provider, einzelnes Ziel oder DNS). `rootping web` zeigt alles in einer lokalen Weboberfläche. Das Störungslabor erzeugt echte Störungen mit bekannter Ursache (netem in Linux-Namespaces, unter Windows per Docker) und prüft daran Erkennung und Regeln; `rootping lab demo` zeigt dasselbe simuliert auf jedem Rechner. Es folgen die KI-Diagnose (Sprint 5) und die Auswertung mit MCP-Server (Sprint 6), siehe [Projektplan](docs/projektplan.md).
 
 ## Schnellstart
 
@@ -19,6 +19,7 @@ uv run rootping run     # Messdienst starten, Strg+C beendet
 uv run rootping status  # aktueller Stand und letzte Störungen
 uv run rootping analyze --since 7d   # Erkennung über alte Daten nachspielen (speichert nichts)
 uv run rootping web     # Weboberfläche im Browser: Verlauf, Störungen, Diagnosen (nur lesend)
+uv run rootping lab demo   # Störungslabor simuliert: 14 Szenarien in Sekunden, auch unter Windows
 ```
 
 Entwickelt wird mit Python 3.15 (`.python-version`), unterstützt wird ab 3.14. Kann uv Python 3.15 nicht installieren, funktioniert alles auch mit 3.14: `uv sync --python 3.14`, danach `uv run --python 3.14 rootping …`.
@@ -38,6 +39,7 @@ Entwickelt wird mit Python 3.15 (`.python-version`), unterstützt wird ab 3.14. 
 | Messdienst (Takt, Lücken, Netzwechsel) | [docs/messdienst.md](docs/messdienst.md) |
 | Weboberfläche, Lese-Werkzeuge | [docs/weboberflaeche.md](docs/weboberflaeche.md), [docs/werkzeuge.md](docs/werkzeuge.md) |
 | Störungen erkennen, Regel-Diagnose | [docs/erkennung.md](docs/erkennung.md), [docs/diagnose.md](docs/diagnose.md) |
+| Störungslabor (netem, Demo, Docker) | [docs/labor.md](docs/labor.md) |
 | Auswertung KI gegen Regeln | [docs/auswertung.md](docs/auswertung.md) |
 | Konfiguration | [docs/konfiguration.md](docs/konfiguration.md), [config.example.toml](config.example.toml) |
 | Datenbank | [docs/datenmodell.md](docs/datenmodell.md) |

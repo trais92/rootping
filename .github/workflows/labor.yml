@@ -1,0 +1,81 @@
+# Störungslabor in CI: echte netem-Störungen in Linux-Namespaces (docs/labor.md, ADR-016).
+#
+# Läuft nur, wenn sich Labor, Messungen oder Auswertung ändern, oder von Hand,
+# weil ein Lauf einige Minuten dauert. Nachweis, dass Aufbau, netem und der
+# Filter für "router_ping_langsam" auf einem normalen Ubuntu ohne root laufen.
+#
+# Sicherheit wie in ci.yml: minimale Rechte, Actions auf volle Commit-SHA gepinnt.
+
+name: Labor
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/rootping/lab/**"
+      - "src/rootping/analysis/**"
+      - "src/rootping/probes/**"
+      - "src/rootping/storage/**"
+      - "lab/Dockerfile"
+      - ".github/workflows/labor.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  labor:
+    name: Störungslabor (Ubuntu, netem)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Code holen
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: uv und Python installieren
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.10"
+          python-version: "3.14"
+          enable-cache: false
+
+      - name: Abhängigkeiten exakt nach uv.lock installieren
+        run: uv sync --locked
+
+      # Ubuntu erlaubt Benutzer-Namespaces ohne root nur mit AppArmor-Profil; WSL2
+      # und die meisten anderen Distributionen erlauben sie ohne diesen Schritt.
+      # Die Kernel-Module lädt sonst der erste tc-Befehl selbst; hier vorab, damit
+      # ein fehlendes Modul eine klare Meldung gibt (docs/labor.md, Fehlersuche).
+      - name: Labor vorbereiten (Namespaces ohne root, Kernel-Module)
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          if ! sudo modprobe -a sch_netem sch_prio cls_u32; then
+            sudo apt-get update
+            sudo apt-get install -y "linux-modules-extra-$(uname -r)"
+            sudo modprobe -a sch_netem sch_prio cls_u32
+          fi
+
+      - name: Labor prüfen
+        run: uv run rootping lab check
+
+      - name: Kurze Laborläufe (Provider-Latenz, DNS-Weiterleitung aus)
+        run: >
+          uv run rootping lab run provider_latenz dns_router_aus
+          --before 40 --during 150 --after 30 --out lab-ci
+
+      - name: Regeln müssen beide Ursachen finden
+        run: |
+          uv run rootping lab summary lab-ci | tee summary.txt
+          grep -q "Treffer der Regeln: 2 von 2, Fehlalarme: 0" summary.txt
+
+      # Der Weg für Rechner ohne Linux (Windows mit Docker Desktop): dasselbe Labor
+      # im Container (lab/Dockerfile, docs/labor.md „Mit Docker“).
+      - name: Labor im Docker-Container prüfen
+        run: |
+          docker build -f lab/Dockerfile -t rootping-lab .
+          docker run --rm --privileged rootping-lab check

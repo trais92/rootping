@@ -11,6 +11,8 @@ Befehle:
   nachspielen, z. B. um neue Schwellen auszuprobieren (nur lesend, speichert nichts).
 - ``rootping web``: lokale Weboberfläche mit Verlauf, Störungen und Diagnosen
   starten (nur lesend, ``docs/weboberflaeche.md``).
+- ``rootping lab …``: Störungslabor mit netem (nur Linux/WSL2), Befehle in
+  ``rootping/lab/cli.py`` (``docs/labor.md``).
 
 Die CLI enthält keine Logik, sie ruft nur ``config``, ``service``, ``platform``,
 ``analysis`` und ``web`` auf. Ausgaben an den Menschen gehen über ``typer.echo``.
@@ -29,6 +31,7 @@ from rootping import __version__, platform
 from rootping.analysis import report
 from rootping.analysis.engine import MemorySink, Notice
 from rootping.config import ConfigError, Settings, default_config_path, load_settings
+from rootping.lab.cli import lab_app
 from rootping.logsetup import setup_logging
 from rootping.net import icmp, resolve
 from rootping.probes.base import ProbeResult
@@ -44,6 +47,8 @@ app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
 )
+
+app.add_typer(lab_app, name="lab")
 
 log = logging.getLogger(__name__)
 

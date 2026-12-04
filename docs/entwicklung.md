@@ -50,6 +50,7 @@ Tipp: `uv run pyright --pythonplatform Windows` prüft unter Linux auch den Wind
 | `test_rules.py` | jeder Zweig des Entscheidungsbaums, Texte, Belege |
 | `test_engine.py` | Analyse-Motor: live in die Datenbank, nachträglich nur lesend, Neustart, live = nachträglich |
 | `test_lab_scenarios.py` | die 10 Laborszenarien als Simulation (`labsim.py`), je 3 Startwerte |
+| `test_lab.py` | Störungslabor ohne echte Namespaces: Szenarien = Tabelle in diagnose.md, Befehle für `ip`/`tc`, DNS-Server, Ablauf eines Laufs, `lab_runs`, Vorschau, Demo, CLI. Das echte Labor prüft der Workflow `labor.yml` ([labor.md](labor.md#nachweis-in-ci)) |
 | `test_service.py`, `test_report.py` | Zusammenbau des Messdiensts, Texte für `status` und `analyze` |
 | `test_platform_linux.py` / `_windows.py` | Betriebssystem-Teil, nur auf dem jeweiligen System; echter Ping an 127.0.0.1 |
 

@@ -252,7 +252,7 @@ Typischer Ablauf zum Einstellen der Schwellen:
 
 ## Ergebnis im simulierten Labor
 
-Bis das echte Labor (Docker + netem) in Sprint 4 steht, simuliert `tests/labsim.py` die Labor-Topologie auf Ebene einzelner Echos: netem-artige Verzögerung, Schwankung und Verlust pro Abschnitt (`lan`, `wan`, Ziel, DNS-Dienst), Zusammenfassung mit derselben `summarize()` wie im echten Dienst, Speicherreihenfolge wie im echten Dienst. Jeder Lauf: 2 min normal, 3 min Störung, 2 min normal.
+Vor dem echten Labor (Sprint 4, [labor.md](labor.md)) entstand diese Simulation: `tests/labsim.py` simuliert die Labor-Topologie auf Ebene einzelner Echos: netem-artige Verzögerung, Schwankung und Verlust pro Abschnitt (`lan`, `wan`, Ziel, DNS-Dienst), Zusammenfassung mit derselben `summarize()` wie im echten Dienst, Speicherreihenfolge wie im echten Dienst. Jeder Lauf: 2 min normal, 3 min Störung, 2 min normal.
 
 Ergebnis mit Standardeinstellungen, **20 Zufalls-Startwerte pro Szenario**:
 
