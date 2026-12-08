@@ -257,7 +257,7 @@ function diagnosisCard(source, diagnosis, view) {
   const title = label(SOURCES, source);
   if (!diagnosis) {
     const text = source === "agent"
-      ? "No AI diagnosis yet. The AI agent is not connected yet; its diagnoses appear here automatically as soon as it writes to the diagnoses table (source agent)."
+      ? `No AI diagnosis yet. Run "rootping diagnose ${view.incidentId} --agent" in a terminal (needs Claude API access); the diagnosis appears here on the next refresh.`
       : "No diagnosis from this source for this incident yet (e.g. because it has only just started).";
     return h("section.card.diagnosis.missing", null, h("h3", null, title), h("p.muted", null, text));
   }
@@ -278,6 +278,8 @@ function diagnosisCard(source, diagnosis, view) {
   if (d.model) meta.push(`model ${d.model}`);
   if (d.tokens_in !== null || d.tokens_out !== null) meta.push(`tokens ${d.tokens_in ?? "?"} → ${d.tokens_out ?? "?"}`);
   if (d.cost_usd !== null) meta.push(`cost ${num(d.cost_usd, 4)} $`);
+  const calls = d.details?.tool_calls;
+  if (Array.isArray(calls)) meta.push(`${calls.length} tool call${calls.length === 1 ? "" : "s"}`);
   return h("section.card.diagnosis", null,
     h("div.card-head", null, h("h3", { style: { margin: 0 } }, title), layerBadge(d.layer),
       d.other_layers.length ? h("span.small.muted", null, `also: ${d.other_layers.map((l) => label(LAYERS, l)).join(", ")}`) : null),
@@ -342,7 +344,7 @@ export async function render(ctx) {
   const to = Date.parse(inc.trigger?.detected_ts ?? inc.start_ts) + (rules.window_after_seconds ?? 60) * 1000;
   const ruleRounds = all.items.filter((m) => Date.parse(m.ts) >= from && Date.parse(m.ts) <= to);
   const streams = summarize(ruleRounds, detail.context?.id ?? null);
-  const view = { streams, rules, vpn: detail.context?.vpn || "", roundsById: new Map(all.items.map((m) => [m.id, m])) };
+  const view = { incidentId: id, streams, rules, vpn: detail.context?.vpn || "", roundsById: new Map(all.items.map((m) => [m.id, m])) };
   root.append(card("What the measurements show",
     `the rounds the rules looked at: ${clock(new Date(from).toISOString())} to ${clock(new Date(to).toISOString())} (${num(rules.window_before_seconds ?? 30, 0)} s before the start to ${num(rules.window_after_seconds ?? 60, 0)} s after detection)`,
     measurementsView(streams, rules, latest("rules") ? [LEVEL_OF[latest("rules").layer]].filter(Boolean) : named)));

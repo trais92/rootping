@@ -25,5 +25,6 @@ Ein ADR hält **eine** wichtige Entscheidung fest: Was war die Ausgangslage, was
 | [014](014-agent-werkzeuge-nur-lesend-in-der-auswertung.md) | Gemeinsames Modul `tools/`, in der Auswertung nur lesende Werkzeuge | angenommen |
 | [015](015-weboberflaeche-standardbibliothek-und-uplot.md) | Weboberfläche mit dem HTTP-Server der Standardbibliothek, statischen Seiten und uPlot | angenommen |
 | [016](016-labor-mit-linux-namespaces.md) | Störungslabor mit Linux-Netzwerk-Namespaces statt Docker, Demo für alle | vorgeschlagen |
+| [017](017-agent-erste-nachricht-und-antwort.md) | Agent bekommt die Störung in der ersten Nachricht und antwortet strukturiert | vorgeschlagen |
 
 Vorlage für neue ADRs: [000-vorlage.md](000-vorlage.md)

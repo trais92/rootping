@@ -1,8 +1,8 @@
 # Werkzeuge (Lese-Schicht `tools/`)
 
-> Stand 02.12.2026 · Code: `src/rootping/tools/` · Entscheidung: [ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md)
+> Stand 08.12.2026 · Code: `src/rootping/tools/` · Entscheidungen: [ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md), [ADR-017](adr/017-agent-erste-nachricht-und-antwort.md)
 
-Weboberfläche, später der Claude-Agent und der MCP-Server lesen Messdaten **nur** über diese Werkzeuge, nie direkt über `storage`. Jedes Werkzeug ist eine Funktion in `tools/read.py`:
+Weboberfläche, Claude-Agent ([agent.md](agent.md)) und später der MCP-Server lesen Messdaten **nur** über diese Werkzeuge, nie direkt über `storage`. Jedes Werkzeug ist eine Funktion in `tools/read.py`:
 
 - Erstes Argument ist eine **nur lesend** geöffnete Datenbank: `Storage.open(path, read_only=True)`.
 - Eingaben werden geprüft; Unsinn (Beginn nach Ende, Zeitpunkt ohne Zeitzone, `limit = 0`) löst `ValueError` mit einer Meldung für Menschen aus.
@@ -10,7 +10,7 @@ Weboberfläche, später der Claude-Agent und der MCP-Server lesen Messdaten **nu
 - „Auffällig“ wird mit den **aktuellen** Schwellen berechnet (wie `rootping status`), nicht gespeichert.
 - Kein Werkzeug gibt Daten des Störungslabors heraus (Szenario-Namen, erwartete Ursachen).
 
-Live-Werkzeuge, die das Netz jetzt messen (`ping_now`, `dns_lookup_now`), kommen mit dem Agenten in Sprint 5.
+Dazu kommen seit Sprint 5 zwei **Live-Werkzeuge** in `tools/live.py`, die das Netz jetzt messen. Sie schreiben nichts in die Datenbank und messen nur Ziele, die in `[probes]` konfiguriert sind (ein anderes Ziel löst `ValueError` aus). Der Agent bekommt sie nur im Alltag, nie in der Auswertung.
 
 ## Übersicht
 
@@ -29,6 +29,8 @@ Live-Werkzeuge, die das Netz jetzt messen (`ping_now`, `dns_lookup_now`), kommen
 | `get_network_context` | `NetworkContextOut` oder `None` | Kontext-ID | Agent |
 | `list_network_contexts` | alle Kontexte mit Anzahl, erster und letzter Messung | – | Netz und Geräte |
 | `compare_diagnoses` | `Comparison`: Diagnosen je Quelle und Schicht, Übereinstimmung, Vergleich je Störung | `recent` | Auswertung |
+| `ping_now` (live) | `list[LiveMeasurementOut]`: eine frische Ping-Runde je Ziel, mit Bewertung | Ziele (nur konfigurierte), Schwellen | Agent im Betrieb |
+| `dns_lookup_now` (live) | `list[LiveMeasurementOut]`: eine frische DNS-Abfrage je Server, mit Bewertung | DNS-Server (nur konfigurierte), Schwellen | Agent im Betrieb |
 
 ## Beispiel
 

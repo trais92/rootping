@@ -38,7 +38,7 @@ Oben stehen Gerät, eigene IP, Router und VPN der neuesten Messung, die Zeit der
 | **Evaluation** (`#/evaluation`) | Regeln gegen KI: Anzahl Diagnosen je Schicht und Quelle, wie viele Störungen beide diagnostiziert haben, Übereinstimmung, Vergleich je Störung. Platzhalter für die Labor-Auswertung (Sprint 6). | `compare_diagnoses` |
 | **Settings** (`#/settings`) | Schwellen, Störungserkennung, Regel-Diagnose, Probes und `[web]`, wie sie gerade gelten. Nur Anzeige. | Konfiguration |
 
-**KI-Diagnosen** gibt es noch nicht. Die Oberfläche ist darauf vorbereitet: Regeln (`source = 'rules'`) und Agent (`source = 'agent'`) stehen in derselben Tabelle `diagnoses`. Sobald der Agent schreibt, füllen sich die Spalte „AI agent“, die rechte Karte auf der Detailseite und die Seite „Evaluation“ ohne Änderung an der Oberfläche.
+**KI-Diagnosen** (seit Sprint 5) entstehen mit `rootping diagnose ID --agent` oder `rootping lab agent` ([agent.md](agent.md)); die Oberfläche startet den Agenten nicht selbst, sie bleibt nur lesend. Regeln (`source = 'rules'`) und Agent (`source = 'agent'`) stehen in derselben Tabelle `diagnoses`. Gibt es eine Agent-Diagnose, füllen sich die Spalte „AI agent“, die rechte Karte auf der Detailseite (mit Modell, Tokens, Kosten und Zahl der Werkzeugaufrufe; bei mehreren die neueste) und die Seite „Evaluation“. Ohne Diagnose nennt die Karte den passenden Befehl.
 
 Bewertungen (✓/▲) werden wie bei `rootping status` mit den **aktuellen** Schwellen berechnet. Nach einer Änderung in `config.toml` und einem Neustart von `rootping web` gelten die neuen Schwellen auch für alte Messungen. Störungen und Diagnosen dagegen sind gespeichert und ändern sich dadurch nicht.
 

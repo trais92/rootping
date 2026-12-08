@@ -22,7 +22,7 @@ export async function render() {
   const noAgent = !data.diagnosed.agent;
   if (noAgent) {
     root.append(h("div.banner.info", null,
-      "No AI diagnoses yet. Until the AI agent is connected, this page only shows the rules; the agent columns fill in automatically later."));
+      "No AI diagnoses yet. This page shows the rules until the agent has diagnosed incidents: \"rootping diagnose ID --agent\" for one incident, \"rootping lab agent\" for lab runs (needs Claude API access)."));
   }
 
   root.append(h("div.tiles", null,

@@ -1,6 +1,6 @@
-# Architektur (Stand Sprint 3)
+# Architektur (Stand Sprint 5)
 
-> Stand 02.12.2026 · beschreibt den Code unter `src/rootping/` · gehört zu [projektplan.md](projektplan.md)
+> Stand 08.12.2026 · beschreibt den Code unter `src/rootping/` · gehört zu [projektplan.md](projektplan.md)
 
 Diese Seite ist die Landkarte des Codes: welche Module es gibt, wer wen aufruft und wo man etwas ändert. Die Gründe für die großen Entscheidungen stehen in den [ADRs](adr/README.md).
 
@@ -8,7 +8,7 @@ Diese Seite ist die Landkarte des Codes: welche Module es gibt, wer wen aufruft 
 
 ```mermaid
 flowchart LR
-  cli["cli.py<br>run · check · status · analyze · web"] --> service["service.py"]
+  cli["cli.py<br>run · check · status · analyze · diagnose · web"] --> service["service.py"]
   cli --> config["config.py<br>TOML + Umgebung"]
   service --> sched["scheduler.py<br>Takt · Sicherheitsnetz"]
   service --> reg["probes/__init__.py<br>PROBES-Liste"]
@@ -32,6 +32,9 @@ flowchart LR
   cli -. web .-> web["web/server.py<br>Weboberfläche"]
   web --> tools["tools/<br>lesende Werkzeuge"]
   tools --> storage
+  cli -. diagnose --agent .-> agent["agent/<br>Claude-Agent"]
+  agent --> tools
+  agent -. Messages API .-> claude(("Claude API"))
 ```
 
 **Lesart:** Pfeile zeigen „ruft auf“. Die Probes geben ihre Ergebnisse an den Scheduler zurück; der Scheduler schreibt Messungen und Ereignisse über `storage` in die Datenbank. Nach jeder Runde liest der `Analyzer` das Neue und schreibt Störungen und Diagnosen, im selben Event-Loop, also nie gleichzeitig mit dem Scheduler ([ADR-013](adr/013-auswertung-aus-der-datenbank.md)).
@@ -40,7 +43,7 @@ flowchart LR
 
 | Modul | Aufgabe | Ändern, wenn … | Doku |
 |---|---|---|---|
-| `cli.py` | Befehle `run`, `check`, `status`, `analyze`, `web`, nur Ein- und Ausgabe | ein Befehl dazukommt | [entwicklung.md](entwicklung.md), [erkennung.md](erkennung.md#befehle) |
+| `cli.py` | Befehle `run`, `check`, `status`, `analyze`, `diagnose`, `web`, nur Ein- und Ausgabe | ein Befehl dazukommt | [entwicklung.md](entwicklung.md), [erkennung.md](erkennung.md#befehle) |
 | `config.py` | Konfiguration lesen und prüfen (pydantic-settings) | eine Einstellung dazukommt | [konfiguration.md](konfiguration.md) |
 | `service.py` | Baut aus der Konfiguration Probes, Scheduler und Analyzer und startet sie | selten | [messdienst.md](messdienst.md) |
 | `scheduler.py` | Fester Takt, Fehlerfang, Messlücken, Netzwechsel, Speichern | sich am Ablauf etwas ändert | [messdienst.md](messdienst.md) |
@@ -58,8 +61,9 @@ flowchart LR
 | `analysis/detector.py` | Stufe 2: Beginn und Ende einer Störung (Zustandsmaschine) | sich Öffnen oder Schließen ändert | [erkennung.md](erkennung.md#stufe-2-störungen) |
 | `analysis/rules.py` | Regel-Baseline: Entscheidungsbaum, Texte, Empfehlungen | sich eine Regel ändert | [erkennung.md](erkennung.md#die-regel-baseline) |
 | `analysis/engine.py` | Liest neue Zeilen, verbindet die Schritte, schreibt in eine Senke (Datenbank oder Speicher) | selten | [ADR-013](adr/013-auswertung-aus-der-datenbank.md) |
-| `analysis/report.py` | Texte für `status` und `analyze` | sich die Ausgabe ändert | [erkennung.md](erkennung.md#befehle) |
-| `tools/` | Lese-Schicht: lesende Werkzeuge über die Datenbank, feste Rückgabetypen (Pydantic) | ein Werkzeug dazukommt | [werkzeuge.md](werkzeuge.md) |
+| `analysis/report.py` | Texte für `status`, `analyze` und `diagnose` | sich die Ausgabe ändert | [erkennung.md](erkennung.md#befehle) |
+| `tools/` | Lese-Schicht: lesende Werkzeuge über die Datenbank, feste Rückgabetypen (Pydantic); `tools/live.py` misst auf Wunsch jetzt (`ping_now`, `dns_lookup_now`) | ein Werkzeug dazukommt | [werkzeuge.md](werkzeuge.md) |
+| `agent/` | Claude-Agent: Einstellungen, Antwortschema, Werkzeugkasten, Prompt, Schleife über die Messages API, Speichern und Laborläufe (`runs.py`) | sich Prompt, Werkzeuge oder Limits ändern | [agent.md](agent.md) |
 | `web/` | Weboberfläche: Server (`server.py`) und statische Seite (`static/`) | sich eine Seite oder Route ändert | [weboberflaeche.md](weboberflaeche.md) |
 | `lab/` | Störungslabor: Szenarien, Namespaces und `tc`, Laborlauf, Demo-Simulation, Vorschau, Befehle `rootping lab …`; läuft getrennt vom Messdienst | sich ein Szenario oder das Labornetz ändert | [labor.md](labor.md) |
 | `logsetup.py` | Logging in Konsole (stderr) und Datei | selten | – |
@@ -76,9 +80,9 @@ flowchart LR
 7. **Kein Code ohne Doku.** ruff prüft in der CI, dass jedes Modul und jede öffentliche Funktion einen Docstring hat.
 8. **Tests ohne Internet.** Netzwerkaufrufe werden in Tests ersetzt. Echte Pings gehen nur an `127.0.0.1`, echte DNS-Abfragen nur an einen Test-Server auf `127.0.0.1`.
 
-## Geplant: Oberfläche, Agent und MCP
+## Oberflächen: Weboberfläche, Agent und MCP
 
-> Oberfläche und Lese-Werkzeuge sind seit Sprint 3 gebaut; Agent und Live-Werkzeuge folgen in Sprint 5, der MCP-Server in Sprint 6. Entscheidung zu den Werkzeugen: [ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md).
+> Oberfläche und Lese-Werkzeuge sind seit Sprint 3 gebaut, Agent und Live-Werkzeuge seit Sprint 5; der MCP-Server folgt in Sprint 6. Entscheidung zu den Werkzeugen: [ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md).
 
 ```mermaid
 flowchart LR
@@ -90,7 +94,11 @@ flowchart LR
   tools --> analysis["analysis/<br>Erkennung · Regeln"]
 ```
 
-**Grundsatz:** Agent, MCP-Server und Weboberfläche sind nur *Oberflächen*. Sie rufen ausschließlich das Paket `tools/` auf, nie `storage` direkt. Neue Fähigkeiten entstehen als Werkzeug in `tools/` und stehen dann allen drei zur Verfügung.
+**Grundsatz:** Agent, MCP-Server und Weboberfläche sind nur *Oberflächen*. Sie lesen ausschließlich über das Paket `tools/`, nie direkt über `storage`. Einzige Schreibstelle des Agenten ist das Speichern seiner fertigen Diagnose in `agent/runs.py` (`add_diagnosis`, wie die Regeln). Neue Fähigkeiten entstehen als Werkzeug in `tools/` und stehen dann allen drei zur Verfügung.
+
+### Agent (seit Sprint 5 gebaut)
+
+`rootping diagnose ID --agent` und `rootping lab agent` rufen `agent/loop.py`: eine eigene Schleife über die Messages API, die Werkzeuge aus `agent/toolbox.py` (eine dünne Hülle um `tools/`) aufruft und am Ende eine strukturierte Diagnose zurückgibt. Ablauf, Prompt, Kosten: [agent.md](agent.md), Entscheidungen: [ADR-008](adr/008-agent-mit-messages-api.md), [ADR-017](adr/017-agent-erste-nachricht-und-antwort.md).
 
 ### Weboberfläche (seit Sprint 3 gebaut)
 
