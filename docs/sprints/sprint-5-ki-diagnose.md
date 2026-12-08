@@ -1,10 +1,10 @@
 # Sprint 5: KI-Diagnose
 
-> Zeitraum: ab 08.12.2026 · gehört zu [projektplan.md](../projektplan.md#7-sprintplan) · Doku: [agent.md](../agent.md), Werkzeuge: [werkzeuge.md](../werkzeuge.md) · Entscheidungen: [ADR-008](../adr/008-agent-mit-messages-api.md), [ADR-014](../adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md), [ADR-017](../adr/017-agent-erste-nachricht-und-antwort.md)
+> Zeitraum: ab 08.12.2026 · gehört zu [projektplan.md](../projektplan.md#7-sprintplan) · Doku: [agent.md](../agent.md), Werkzeuge: [werkzeuge.md](../werkzeuge.md) · Entscheidungen: [ADR-008](../adr/008-agent-mit-messages-api.md), [ADR-014](../adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md), [ADR-017](../adr/017-agent-erste-nachricht-und-antwort.md), [ADR-018](../adr/018-anbieter-waehlbar-standard-kostenlos.md)
 
 ## Ziel
 
-Ein Claude-Agent diagnostiziert Störungen: Er liest die Messungen über die Lese-Werkzeuge aus `tools/`, misst im Betrieb bei Bedarf nach und schreibt eine strukturierte Diagnose (`source = agent`) in dieselbe Tabelle wie die Regeln. Ein erster Vergleich KI gegen Regeln läuft über die Labor-Demo. Der Agent bleibt schlank: eine eigene Schleife, feste Limits, nachvollziehbare Kosten.
+Ein KI-Agent diagnostiziert Störungen: Er liest die Messungen über die Lese-Werkzeuge aus `tools/`, misst im Betrieb bei Bedarf nach und schreibt eine strukturierte Diagnose (`source = agent`) in dieselbe Tabelle wie die Regeln. Ein erster Vergleich KI gegen Regeln läuft über die Labor-Demo. Der Agent bleibt schlank: eine eigene Schleife, feste Limits, nachvollziehbare Kosten. Das Sprachmodell ist wählbar, Standard ist ein kostenloser Anbieter, damit jeder die KI-Diagnose ohne Bezahlung ausprobieren kann.
 
 ## Warum jetzt
 
@@ -22,8 +22,9 @@ Seit Sprint 4 gibt es Störungen mit bekannter Ursache (Labor und Demo). Damit l
 | 6 | Schleife | `agent/loop.py`: Messages API, Werkzeugaufrufe gesammelt zurück, Grenze mit `tool_choice = none`, Abbruchgründe, Tokens und Kosten mit Prompt-Cache, Belege gegengeprüft |
 | 7 | Speichern | Migration 005 (`diagnoses.details`), `agent/runs.py` mit Tagesbudget |
 | 8 | Befehle | `rootping diagnose ID [--agent] [--model] [--live/--no-live] [--db]`, `rootping lab agent [ordner] [--model …] [--repeat] [--budget]`; `rootping lab summary` zeigt Regeln und Agent |
-| 9 | Tests | 49 neue Tests ohne Netz und ohne API-Schlüssel (`tests/test_agent.py`), mit einem nachgebauten API-Client aus den Typen des SDK |
-| 10 | Doku | agent.md, ADR-017, Werkzeuge, Datenmodell, Konfiguration, Architektur, Labor, Projektplan, README, diese Seite |
+| 9 | Anbieter wählbar | `agent/providers/`: gemeinsame Schnittstelle, Claude (SDK), OpenAI-kompatibel (Standardbibliothek) für Groq (Standard, kostenlos), Mistral, Gemini, OpenRouter, Ollama; Warten bei Limits der Gratis-Stufen; `--provider` ([ADR-018](../adr/018-anbieter-waehlbar-standard-kostenlos.md)) |
+| 10 | Tests | 77 neue Tests ohne Netz und ohne Schlüssel (`tests/test_agent.py` mit nachgebautem Claude-Client, `tests/test_providers.py` mit nachgebautem Chat-Completions-Dienst) |
+| 11 | Doku | agent.md, ADR-017, ADR-018, Werkzeuge, Datenmodell, Konfiguration, Architektur, Labor, Projektplan, README, diese Seite |
 
 ## Nicht im Umfang
 
@@ -36,13 +37,14 @@ Seit Sprint 4 gibt es Störungen mit bekannter Ursache (Labor und Demo). Damit l
 ## Akzeptanzkriterien
 
 - [x] `rootping diagnose ID --agent` diagnostiziert eine Störung und speichert sie mit Modell, Tokens, Kosten, Dauer und Werkzeugaufrufen.
-- [x] Fehlt der Zugang zur Claude API, sagt RootPing das vor der ersten Anfrage, mit Abhilfe.
+- [x] Fehlt der Schlüssel des Anbieters, sagt RootPing das vor der ersten Anfrage, mit Abhilfe (Variable und wo es einen Schlüssel gibt).
+- [x] Ohne Bezahlung nutzbar: Standard ist ein kostenloser Anbieter; Limits der Gratis-Stufe führen zu Warten statt Absturz (Tests).
 - [x] In der Auswertung (`rootping lab agent`) sieht der Agent weder Regel-Diagnosen noch Szenario-Daten und hat keine Live-Werkzeuge (Test).
 - [x] Werkzeugaufrufe, Tokens und Kosten sind begrenzt; Tages- und Auswertungsbudget greifen (Tests).
 - [x] Belege mit Messrunden, die der Agent nie gesehen hat, werden nicht gespeichert (Test).
 - [x] Ein abgebrochener `lab agent` macht beim nächsten Aufruf weiter.
 - [x] Alle Tests laufen ohne Netz und ohne API-Schlüssel; CI grün auf Windows und Linux.
-- [ ] Erster Vergleich über die 14 Demo-Läufe mit echter Claude API.
+- [ ] Erster Vergleich über die 14 Demo-Läufe mit einem echten Sprachmodell (Gratis-Anbieter; Claude, sobald Guthaben da ist).
 - [ ] Git-Tag `agent-v1` gesetzt, bevor der erste echte Auswertungslauf startet.
 
 ## Definition of Done
@@ -55,4 +57,5 @@ Wie im [Projektplan](../projektplan.md#8-arbeitsweise): Akzeptanzkriterien erfü
 |---|---|
 | Ende-zu-Ende ohne API | Mit nachgebautem Client über alle 14 Demo-Läufe: Diagnosen gespeichert, `lab summary` zeigt Regeln und Agent nebeneinander, `diagnose --db` gibt die volle Diagnose aus. Die erste Nachricht hat rund 3.300 Zeichen. |
 | Regeln in der Demo | 11 von 14 (wie in Sprint 4). `grenzwert` erzeugt keine Störung; dort hat auch der Agent nichts zu diagnostizieren und kann nur durch die Erkennung „richtig“ sein. |
-| Erwartete Kosten | Grob 0,10 bis 0,20 US-Dollar pro Diagnose mit Opus 5.5 und Effort `high`; die 13 Störungen der Demo also etwa 1 bis 3 US-Dollar. Gemessene Werte folgen mit dem ersten echten Lauf. |
+| Erwartete Kosten | Mit dem Standard (Groq) und den anderen Gratis-Stufen keine. Mit Claude Opus 5.5 grob 0,10 bis 0,20 US-Dollar pro Diagnose, die 13 Störungen der Demo also etwa 1 bis 3 US-Dollar. Gemessene Werte folgen mit dem ersten echten Lauf. |
+| Anbieter | Recherche der Gratis-Stufen am 08.12.2026 (ADR-018). Groq wurde Standard, weil Gratis-Limits dort offiziell und aktuell dokumentiert sind und keine Handynummer nötig ist. Ende-zu-Ende-Test gegen einen lokalen Chat-Completions-Server: Werkzeugaufruf, Warten nach HTTP 429 und gespeicherte Diagnose funktionieren. |

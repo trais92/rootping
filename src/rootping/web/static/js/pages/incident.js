@@ -257,7 +257,7 @@ function diagnosisCard(source, diagnosis, view) {
   const title = label(SOURCES, source);
   if (!diagnosis) {
     const text = source === "agent"
-      ? `No AI diagnosis yet. Run "rootping diagnose ${view.incidentId} --agent" in a terminal (needs Claude API access); the diagnosis appears here on the next refresh.`
+      ? `No AI diagnosis yet. Run "rootping diagnose ${view.incidentId} --agent" in a terminal (needs an API key, free with Groq); the diagnosis appears here on the next refresh.`
       : "No diagnosis from this source for this incident yet (e.g. because it has only just started).";
     return h("section.card.diagnosis.missing", null, h("h3", null, title), h("p.muted", null, text));
   }

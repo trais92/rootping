@@ -2,7 +2,7 @@
 
 > Stand 08.12.2026 · Code: `src/rootping/tools/` · Entscheidungen: [ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md), [ADR-017](adr/017-agent-erste-nachricht-und-antwort.md)
 
-Weboberfläche, Claude-Agent ([agent.md](agent.md)) und später der MCP-Server lesen Messdaten **nur** über diese Werkzeuge, nie direkt über `storage`. Jedes Werkzeug ist eine Funktion in `tools/read.py`:
+Weboberfläche, KI-Agent ([agent.md](agent.md)) und später der MCP-Server lesen Messdaten **nur** über diese Werkzeuge, nie direkt über `storage`. Jedes Werkzeug ist eine Funktion in `tools/read.py`:
 
 - Erstes Argument ist eine **nur lesend** geöffnete Datenbank: `Storage.open(path, read_only=True)`.
 - Eingaben werden geprüft; Unsinn (Beginn nach Ende, Zeitpunkt ohne Zeitzone, `limit = 0`) löst `ValueError` mit einer Meldung für Menschen aus.

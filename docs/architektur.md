@@ -34,7 +34,8 @@ flowchart LR
   tools --> storage
   cli -. diagnose --agent .-> agent["agent/<br>Claude-Agent"]
   agent --> tools
-  agent -. Messages API .-> claude(("Claude API"))
+  agent --> prov["agent/providers/<br>Groq · Mistral · Claude …"]
+  prov -. HTTPS .-> llm(("Sprachmodell"))
 ```
 
 **Lesart:** Pfeile zeigen „ruft auf“. Die Probes geben ihre Ergebnisse an den Scheduler zurück; der Scheduler schreibt Messungen und Ereignisse über `storage` in die Datenbank. Nach jeder Runde liest der `Analyzer` das Neue und schreibt Störungen und Diagnosen, im selben Event-Loop, also nie gleichzeitig mit dem Scheduler ([ADR-013](adr/013-auswertung-aus-der-datenbank.md)).
@@ -63,7 +64,8 @@ flowchart LR
 | `analysis/engine.py` | Liest neue Zeilen, verbindet die Schritte, schreibt in eine Senke (Datenbank oder Speicher) | selten | [ADR-013](adr/013-auswertung-aus-der-datenbank.md) |
 | `analysis/report.py` | Texte für `status`, `analyze` und `diagnose` | sich die Ausgabe ändert | [erkennung.md](erkennung.md#befehle) |
 | `tools/` | Lese-Schicht: lesende Werkzeuge über die Datenbank, feste Rückgabetypen (Pydantic); `tools/live.py` misst auf Wunsch jetzt (`ping_now`, `dns_lookup_now`) | ein Werkzeug dazukommt | [werkzeuge.md](werkzeuge.md) |
-| `agent/` | Claude-Agent: Einstellungen, Antwortschema, Werkzeugkasten, Prompt, Schleife über die Messages API, Speichern und Laborläufe (`runs.py`) | sich Prompt, Werkzeuge oder Limits ändern | [agent.md](agent.md) |
+| `agent/` | KI-Agent: Einstellungen, Antwortschema, Werkzeugkasten, Prompt, Schleife, Speichern und Laborläufe (`runs.py`) | sich Prompt, Werkzeuge oder Limits ändern | [agent.md](agent.md) |
+| `agent/providers/` | Anbieter des Sprachmodells: gemeinsame Schnittstelle, Claude (SDK), OpenAI-kompatible Dienste (Standardbibliothek) | ein Anbieter dazukommt | [agent.md](agent.md#anbieter), [ADR-018](adr/018-anbieter-waehlbar-standard-kostenlos.md) |
 | `web/` | Weboberfläche: Server (`server.py`) und statische Seite (`static/`) | sich eine Seite oder Route ändert | [weboberflaeche.md](weboberflaeche.md) |
 | `lab/` | Störungslabor: Szenarien, Namespaces und `tc`, Laborlauf, Demo-Simulation, Vorschau, Befehle `rootping lab …`; läuft getrennt vom Messdienst | sich ein Szenario oder das Labornetz ändert | [labor.md](labor.md) |
 | `logsetup.py` | Logging in Konsole (stderr) und Datei | selten | – |
@@ -98,7 +100,7 @@ flowchart LR
 
 ### Agent (seit Sprint 5 gebaut)
 
-`rootping diagnose ID --agent` und `rootping lab agent` rufen `agent/loop.py`: eine eigene Schleife über die Messages API, die Werkzeuge aus `agent/toolbox.py` (eine dünne Hülle um `tools/`) aufruft und am Ende eine strukturierte Diagnose zurückgibt. Ablauf, Prompt, Kosten: [agent.md](agent.md), Entscheidungen: [ADR-008](adr/008-agent-mit-messages-api.md), [ADR-017](adr/017-agent-erste-nachricht-und-antwort.md).
+`rootping diagnose ID --agent` und `rootping lab agent` rufen `agent/loop.py`: eine eigene Schleife, die über `agent/providers/` mit dem gewählten Sprachmodell spricht (Standard Groq, kostenlos), die Werkzeuge aus `agent/toolbox.py` (eine dünne Hülle um `tools/`) aufruft und am Ende eine geprüfte Diagnose zurückgibt. Ablauf, Prompt, Anbieter, Kosten: [agent.md](agent.md), Entscheidungen: [ADR-008](adr/008-agent-mit-messages-api.md), [ADR-017](adr/017-agent-erste-nachricht-und-antwort.md), [ADR-018](adr/018-anbieter-waehlbar-standard-kostenlos.md).
 
 ### Weboberfläche (seit Sprint 3 gebaut)
 

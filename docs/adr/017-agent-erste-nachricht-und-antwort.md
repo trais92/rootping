@@ -39,4 +39,5 @@ ADR-008 legt fest, *womit* der Agent gebaut wird (eigene Schleife, Messages API,
 - Der Agent ist in der Auswertung schwerer zu „überlisten“ und leichter zu vergleichen; dafür zeigt die Auswertung weniger, wie gut er Daten selbst *findet*.
 - Fehlgeschlagene Diagnosen sind sichtbar und kosten Geld, ohne Ergebnis. Das Labor bricht nach drei Fehlern in Folge ab.
 - Der Code der Schleife steht in `agent/loop.py` (nicht wie in ADR-008 vermutet in `diagnose/agent.py`); ein Wechsel auf den Tool Runner betrifft nur diese Datei.
+- Für andere Anbieter als Claude gilt dasselbe sinngemäß (Schema als `response_format` und im System-Prompt, Pydantic-Prüfung immer), siehe [ADR-018](018-anbieter-waehlbar-standard-kostenlos.md).
 - Doku: [agent.md](../agent.md), [datenmodell.md](../datenmodell.md#diagnoses).

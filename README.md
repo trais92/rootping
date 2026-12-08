@@ -4,7 +4,7 @@ Ein schlankes Netzwerk-Diagnose-Tool mit KI-Agent. RootPing misst Ping (Router u
 
 Über simulierte Netzwerkfehler (netem) wird verglichen, wie gut die KI gegenüber festen Regeln abschneidet.
 
-> **Status:** Sprint 5 von 6 (KI-Diagnose, [Sprint-Doku](docs/sprints/sprint-5-ki-diagnose.md)). Der Messdienst misst Ping zum Router und ins Internet (1 Echo pro Sekunde, zusammengefasst alle 10 s mit Mittelwert, Höchstwert, Verlust und Jitter) und DNS, speichert alles in SQLite und erkennt Störungen. Eine Regel-Diagnose bestimmt die Ursache (Heimnetz, Provider, einzelnes Ziel oder DNS). `rootping web` zeigt alles in einer lokalen Weboberfläche. Das Störungslabor erzeugt echte Störungen mit bekannter Ursache (netem in Linux-Namespaces, unter Windows per Docker) und prüft daran Erkennung und Regeln; `rootping lab demo` zeigt dasselbe simuliert auf jedem Rechner. Ein Claude-Agent diagnostiziert Störungen mit denselben Lese-Werkzeugen wie die Oberfläche (`rootping diagnose ID --agent`) und tritt im Labor gegen die Regeln an (`rootping lab agent`). Es folgt die Auswertung mit MCP-Server (Sprint 6), siehe [Projektplan](docs/projektplan.md).
+> **Status:** Sprint 5 von 6 (KI-Diagnose, [Sprint-Doku](docs/sprints/sprint-5-ki-diagnose.md)). Der Messdienst misst Ping zum Router und ins Internet (1 Echo pro Sekunde, zusammengefasst alle 10 s mit Mittelwert, Höchstwert, Verlust und Jitter) und DNS, speichert alles in SQLite und erkennt Störungen. Eine Regel-Diagnose bestimmt die Ursache (Heimnetz, Provider, einzelnes Ziel oder DNS). `rootping web` zeigt alles in einer lokalen Weboberfläche. Das Störungslabor erzeugt echte Störungen mit bekannter Ursache (netem in Linux-Namespaces, unter Windows per Docker) und prüft daran Erkennung und Regeln; `rootping lab demo` zeigt dasselbe simuliert auf jedem Rechner. Ein KI-Agent diagnostiziert Störungen mit denselben Lese-Werkzeugen wie die Oberfläche (Sprachmodell wählbar, Standard kostenlos) (`rootping diagnose ID --agent`) und tritt im Labor gegen die Regeln an (`rootping lab agent`). Es folgt die Auswertung mit MCP-Server (Sprint 6), siehe [Projektplan](docs/projektplan.md).
 
 ## Schnellstart
 
@@ -22,10 +22,10 @@ uv run rootping web     # Weboberfläche im Browser: Verlauf, Störungen, Diagno
 uv run rootping lab demo   # Störungslabor simuliert: 14 Szenarien in Sekunden, auch unter Windows
 ```
 
-KI-Diagnose mit Claude (braucht Zugang zur Claude API, kostet pro Diagnose wenige Cent):
+KI-Diagnose, standardmäßig kostenlos über Groq (Schlüssel von [console.groq.com/keys](https://console.groq.com/keys); andere Anbieter wie Mistral, Gemini, Ollama oder Claude: [docs/agent.md](docs/agent.md#anbieter)):
 
 ```bash
-ant auth login                       # oder Umgebungsvariable ANTHROPIC_API_KEY setzen
+export GROQ_API_KEY=gsk_…            # Windows: $env:GROQ_API_KEY = "gsk_…"
 uv run rootping diagnose 7 --agent   # Störung 7 vom Agenten diagnostizieren lassen
 uv run rootping lab agent            # Agent über alle Demo-Läufe, danach: uv run rootping lab summary
 ```
@@ -47,7 +47,7 @@ Entwickelt wird mit Python 3.15 (`.python-version`), unterstützt wird ab 3.14. 
 | Messdienst (Takt, Lücken, Netzwechsel) | [docs/messdienst.md](docs/messdienst.md) |
 | Weboberfläche, Lese-Werkzeuge | [docs/weboberflaeche.md](docs/weboberflaeche.md), [docs/werkzeuge.md](docs/werkzeuge.md) |
 | Störungen erkennen, Regel-Diagnose | [docs/erkennung.md](docs/erkennung.md), [docs/diagnose.md](docs/diagnose.md) |
-| KI-Agent (Claude, Werkzeuge, Kosten) | [docs/agent.md](docs/agent.md) |
+| KI-Agent (Anbieter, Werkzeuge, Kosten) | [docs/agent.md](docs/agent.md) |
 | Störungslabor (netem, Demo, Docker) | [docs/labor.md](docs/labor.md) |
 | Auswertung KI gegen Regeln | [docs/auswertung.md](docs/auswertung.md) |
 | Konfiguration | [docs/konfiguration.md](docs/konfiguration.md), [config.example.toml](config.example.toml) |

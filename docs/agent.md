@@ -1,34 +1,50 @@
-# KI-Agent: Störungen mit Claude diagnostizieren
+# KI-Agent: Störungen mit einem Sprachmodell diagnostizieren
 
-> Stand 08.12.2026 · Code: `src/rootping/agent/`, Live-Werkzeuge: `src/rootping/tools/live.py` · Entscheidungen: [ADR-008](adr/008-agent-mit-messages-api.md), [ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md), [ADR-017](adr/017-agent-erste-nachricht-und-antwort.md)
+> Stand 08.12.2026 · Code: `src/rootping/agent/`, Anbieter: `src/rootping/agent/providers/`, Live-Werkzeuge: `src/rootping/tools/live.py` · Entscheidungen: [ADR-008](adr/008-agent-mit-messages-api.md), [ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md), [ADR-017](adr/017-agent-erste-nachricht-und-antwort.md), [ADR-018](adr/018-anbieter-waehlbar-standard-kostenlos.md)
 
-Bei einer Störung grenzt ein Claude-Agent die Ursache Schicht für Schicht ein. Er liest die gespeicherten Messungen mit denselben Werkzeugen wie die Weboberfläche, kann im Betrieb Router, Internet-Ziele und DNS nachmessen und schreibt seine Diagnose in dieselbe Tabelle wie die Regel-Baseline (`diagnoses`, Spalte `source = agent`). Die Weboberfläche zeigt beide Diagnosen nebeneinander.
+Bei einer Störung grenzt ein KI-Agent die Ursache Schicht für Schicht ein. Er liest die gespeicherten Messungen mit denselben Werkzeugen wie die Weboberfläche, kann im Betrieb Router, Internet-Ziele und DNS nachmessen und schreibt seine Diagnose in dieselbe Tabelle wie die Regel-Baseline (`diagnoses`, Spalte `source = agent`). Die Weboberfläche zeigt beide Diagnosen nebeneinander.
 
-## Einrichten
+Das Sprachmodell dahinter ist wählbar. Standard ist ein **kostenloser** Anbieter (Groq), sodass jeder RootPing ohne Bezahlung ausprobieren kann.
 
-Der Agent braucht Zugang zur Claude API (ein Konto in der Claude Console, unabhängig von claude.ai). Zwei Wege:
+## Anbieter
 
-1. **Anmeldung im Browser, ohne Schlüssel:** `ant auth login` (Kommandozeile der Claude API). Das SDK findet die Anmeldung danach von selbst.
-2. **API-Schlüssel** in der Umgebungsvariable `ANTHROPIC_API_KEY`:
-   - Windows (PowerShell, für die aktuelle Sitzung): `$env:ANTHROPIC_API_KEY = "sk-ant-…"`; dauerhaft: `setx ANTHROPIC_API_KEY "sk-ant-…"` und ein neues Fenster öffnen.
-   - Linux: `export ANTHROPIC_API_KEY=sk-ant-…`
+| `provider` | Kosten | Schlüssel (Umgebungsvariable) | Standardmodell | Bemerkung |
+|---|---|---|---|---|
+| `groq` (**Standard**) | gratis, ohne Karte | `GROQ_API_KEY`, von [console.groq.com/keys](https://console.groq.com/keys) | `openai/gpt-oss-120b` | Gratis: 30 Anfragen/min, 1.000/Tag, 200.000 Tokens/Tag; keine Nutzung zum Training |
+| `mistral` | gratis (Stufe „Experiment“), ohne Karte, mit Handynummer | `MISTRAL_API_KEY`, von [console.mistral.ai](https://console.mistral.ai/api-keys) | `mistral-small-latest` | großzügigere Limits; **Anfragen dürfen zum Training genutzt werden** |
+| `gemini` | gratis für Flash-Modelle, ohne Karte | `GEMINI_API_KEY`, von [aistudio.google.com](https://aistudio.google.com/apikey) | `gemini-3.8-flash` | Limits je Projekt (im AI Studio); in der EU kein Training, sonst schon |
+| `openrouter` | gratis für Modelle mit `:free` | `OPENROUTER_API_KEY`, von [openrouter.ai/keys](https://openrouter.ai/keys) | – (`model` setzen) | 50 Anfragen/Tag ohne Guthaben; Training je nach Modell |
+| `ollama` | gratis, lokal | keiner | – (`model` setzen) | läuft auf dem eigenen Rechner, nichts verlässt ihn; braucht einen kräftigen PC, kleine Modelle diagnostizieren schwächer |
+| `anthropic` | kostenpflichtig (Guthaben in der Claude Console) | `ANTHROPIC_API_KEY` oder `ant auth login` | `claude-opus-5-5` | Maßstab der Auswertung (Entscheidung E6); Prompt-Caching |
 
-Der Schlüssel gehört nie in `config.toml` oder ins Repository. Fehlt der Zugang, meldet RootPing das vor der ersten Anfrage mit genau diesem Hinweis.
+Stand der Limits und Bedingungen: 08.12.2026, Quellen in [ADR-018](adr/018-anbieter-waehlbar-standard-kostenlos.md). Gratis-Stufen ändern sich ohne Ankündigung. Ohne hinterlegte Zahlung kann ein Gratis-Schlüssel nichts kosten; schlimmstenfalls meldet der Dienst „Limit erreicht“.
+
+**Einrichten (Beispiel Groq):** Schlüssel anlegen, dann in die Umgebungsvariable:
+
+- Windows (PowerShell, aktuelle Sitzung): `$env:GROQ_API_KEY = "gsk_…"`; dauerhaft: `setx GROQ_API_KEY "gsk_…"` und ein neues Fenster öffnen.
+- Linux: `export GROQ_API_KEY=gsk_…`
+
+Anderer Anbieter: `provider = "mistral"` unter `[agent]` in `config.toml` oder einmalig `--provider mistral`. Der Schlüssel gehört nie in `config.toml` oder ins Repository. Fehlt er, sagt RootPing vor der ersten Anfrage, welche Variable fehlt und wo es einen Schlüssel gibt.
+
+**Ollama:** [ollama.com](https://ollama.com/download) installieren, ein Modell mit Werkzeug-Unterstützung laden (z. B. `ollama pull qwen3`), dann `provider = "ollama"` und `model = "qwen3"`. Läuft Ollama auf einem anderen Rechner: `base_url = "http://<rechner>:11434/v1"`.
+
+**Weitere Dienste mit OpenAI-kompatibler Schnittstelle** lassen sich über `base_url` und `api_key_env` anbinden (z. B. mit `provider = "openrouter"` als Grundlage), oder dauerhaft mit einem Eintrag in `PRESETS` (`agent/settings.py`).
 
 ## Benutzung
 
 ```
 uv run rootping diagnose 7                 # Diagnosen der Störung #7 zeigen (Regeln, Agent)
 uv run rootping diagnose 7 --agent         # Agent diagnostizieren lassen und speichern
-uv run rootping diagnose 7 --agent --no-live --model claude-sonnet-5-5
+uv run rootping diagnose 7 --agent --provider mistral --no-live
+uv run rootping diagnose 7 --agent --provider anthropic --model claude-sonnet-5-5
 uv run rootping diagnose 1 --db pfad/zu/laborlauf.db   # andere Datenbank, z. B. ein Laborlauf
 
 uv run rootping lab demo                   # 14 simulierte Laborläufe (Sekunden, kostenlos)
-uv run rootping lab agent                  # Agent diagnostiziert jede Störung darin (kostet Geld)
+uv run rootping lab agent                  # Agent diagnostiziert jede Störung darin
 uv run rootping lab summary ~/rootping-lab/demo   # Regeln und Agent im Vergleich
 ```
 
-`lab agent` nimmt standardmäßig den Ordner der Demo. Mit `--model` (mehrfach möglich) laufen mehrere Modelle, mit `--repeat 3` drei Diagnosen je Störung und Modell, mit `--budget 2` höchstens 2 US-Dollar. Schon vorhandene Diagnosen zählen mit: Ein abgebrochener Lauf macht beim nächsten Aufruf dort weiter.
+`lab agent` nimmt standardmäßig den Ordner der Demo. Mit `--provider` ein anderer Anbieter, mit `--model` (mehrfach möglich) mehrere Modelle, mit `--repeat 3` drei Diagnosen je Störung und Modell, mit `--budget 2` höchstens 2 US-Dollar (nur bei Anbietern mit Preisliste). Schon vorhandene Diagnosen zählen mit: Ein abgebrochener Lauf, etwa wegen eines Tageslimits der Gratis-Stufe, macht beim nächsten Aufruf dort weiter.
 
 ## Ablauf einer Diagnose
 
@@ -36,7 +52,7 @@ uv run rootping lab summary ~/rootping-lab/demo   # Regeln und Agent im Vergleic
 sequenceDiagram
   participant CLI as rootping diagnose / lab agent
   participant Loop as agent/loop.py
-  participant API as Claude API
+  participant API as Anbieter (Groq, Claude, …)
   participant Tools as agent/toolbox.py → tools/
   CLI->>Loop: Störung, Betriebsart
   Loop->>Tools: get_incident + get_stream_stats (Diagnose-Fenster)
@@ -44,16 +60,16 @@ sequenceDiagram
   loop bis die Antwort fertig ist
     API-->>Loop: tool_use (ein oder mehrere Werkzeuge)
     Loop->>Tools: ausführen (Fehler gehen als is_error zurück)
-    Loop->>API: alle Ergebnisse in einer Nachricht
+    Loop->>API: alle Ergebnisse zurück
   end
-  API-->>Loop: Diagnose als JSON (strukturierte Ausgabe)
+  API-->>Loop: Diagnose als JSON
   Loop-->>CLI: Diagnosis (source = agent) → speichern
 ```
 
 1. **Erste Nachricht:** die Störung (Beginn, Ende, Auslöser, Gerät und Netz, Ereignisse), das Diagnose-Fenster und die Kennzahlen jeder Messreihe in diesem Fenster, dazu die Schwellen. Damit kann der Agent oft schon urteilen; die Werkzeuge nutzt er zum Nachprüfen ([ADR-017](adr/017-agent-erste-nachricht-und-antwort.md)).
-2. **Schleife** (`loop.py`, etwa 60 Zeilen): Anfrage an die Messages API; bei `stop_reason = tool_use` die Werkzeuge ausführen und alle Ergebnisse in **einer** Nachricht zurückschicken. Die Antwort des Modells wird unverändert angehängt (auch Denk-Blöcke).
-3. **Grenzen:** Nach `max_tool_calls` Werkzeugaufrufen geht die nächste Anfrage mit `tool_choice = none` und dem Hinweis, jetzt zu antworten. Eine zweite Sicherung bricht nach `max_tool_calls + 3` Anfragen ab.
-4. **Antwort:** Die API erzwingt das JSON-Schema aus `answer.py` (`output_config.format`); Pydantic prüft danach, was das Schema nicht ausdrücken kann (Sicherheit 0 bis 1, keine doppelte Schicht).
+2. **Schleife** (`loop.py`): Anfrage an den Anbieter; will das Modell Werkzeuge, werden sie ausgeführt und alle Ergebnisse zurückgeschickt. Die Schleife kennt keinen Anbieter: Wie Nachrichten und Werkzeuge beim jeweiligen Dienst aussehen, übersetzt `providers/claude.py` (Messages API) bzw. `providers/openai_compat.py` (Chat Completions).
+3. **Grenzen:** Nach `max_tool_calls` Werkzeugaufrufen geht die nächste Anfrage ohne Werkzeuge (`tool_choice = none`) und mit dem Hinweis, jetzt zu antworten. Eine zweite Sicherung bricht nach `max_tool_calls + 3` Anfragen ab.
+4. **Antwort:** JSON nach dem Schema aus `answer.py`. Claude erzwingt es über `output_config.format`, OpenAI-kompatible Dienste über `response_format` (falls das Modell es kann); zusätzlich steht es im System-Prompt. Pydantic prüft danach jede Antwort, auch was das Schema nicht ausdrücken kann (Sicherheit 0 bis 1, keine doppelte Schicht).
 5. **Belege prüfen:** Nennt der Agent eine Messrunde, die er nie gesehen hat, wird die Nummer entfernt und gezählt (`details.unverified_evidence`). So zeigt die Weboberfläche keine erfundenen Verweise.
 
 ## Werkzeuge und Betriebsarten
@@ -71,12 +87,12 @@ sequenceDiagram
 - **Auswertung** (`rootping lab agent`): nur lesende Werkzeuge, keine Regel-Diagnose. Der Agent sieht dieselben Daten wie die Regeln und kann sie nicht abschreiben ([ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md)). Kein Werkzeug gibt Szenario oder erwartete Ursache heraus.
 - **Betrieb** (`rootping diagnose --agent`): zusätzlich Regel-Diagnose und Live-Werkzeuge. Live gemessen werden nur Ziele aus der Konfiguration; das Ergebnis wird nicht gespeichert.
 - In beiden Arten entfernt der Werkzeugkasten alle Diagnosen aus Störungen, die er herausgibt. Sonst könnte der Agent über `list_incidents` die Regeln oder eigene frühere Antworten lesen.
-- Alle Werkzeuge sind `strict`: Die API prüft die Eingaben gegen das Schema. Ungültige Zeiten oder Ziele gehen als Fehler (`is_error`) an den Agenten zurück, damit er es anders versuchen kann.
+- Bei Claude sind alle Werkzeuge `strict`: Die API prüft die Eingaben gegen das Schema. Bei allen Anbietern gilt: Ungültige Zeiten, Ziele oder unlesbares JSON gehen als Fehler an den Agenten zurück, damit er es anders versuchen kann.
 - Kommazahlen werden auf zwei Stellen gerundet, bevor sie an die API gehen (spart Tokens, ändert keine Aussage).
 
 ## Der Prompt
 
-`agent/prompt.py`, englisch wie die Weboberfläche, fester Text (kein Datum, keine Zahlen), damit der Prompt-Cache greift. Inhalt:
+`agent/prompt.py`, englisch wie die Weboberfläche, für alle Anbieter gleich, fester Text (kein Datum, keine Zahlen), damit der Prompt-Cache greift. Inhalt:
 
 1. **Messaufbau:** was `ping_gateway`, `ping_internet` und `dns_lookup` messen und wann eine Runde auffällig ist.
 2. **Ergebnisse:** die sechs Schichten aus [diagnose.md](diagnose.md) und wann welche gilt.
@@ -103,7 +119,7 @@ Eine Zeile in `diagnoses` mit `source = agent`, Modell, Tokens (`tokens_in` = al
 
 ```json
 {
-  "prompt_version": "agent-v1", "mode": "evaluation", "effort": "high",
+  "prompt_version": "agent-v1", "provider": "anthropic", "mode": "evaluation", "effort": "high",
   "served_model": "claude-opus-5-5", "sdk": "anthropic 2.15.0",
   "api_requests": 3, "tool_limit_reached": false,
   "tool_calls": [{"name": "get_measurements", "input": {"…": "…"}, "ok": true, "result_chars": 8120}],
@@ -112,7 +128,7 @@ Eine Zeile in `diagnoses` mit `source = agent`, Modell, Tokens (`tokens_in` = al
 }
 ```
 
-Damit ist jede Diagnose nachvollziehbar: welche Werkzeuge mit welchen Eingaben, wie viel aus dem Cache kam, welcher Stand von Prompt und SDK.
+Damit ist jede Diagnose nachvollziehbar: welcher Anbieter, welche Werkzeuge mit welchen Eingaben, wie viel aus dem Cache kam, welcher Stand von Prompt und SDK. Bei OpenAI-kompatiblen Anbietern steht unter `sdk` die Schnittstelle (`chat-completions urllib …`).
 
 ## Kosten und Limits
 
@@ -120,15 +136,21 @@ Alle Werte stehen unter `[agent]` in der Konfiguration ([konfiguration.md](konfi
 
 | Einstellung | Standard | Wirkung |
 |---|---|---|
-| `model` | `claude-opus-5-5` | Modell; für die Auswertung zusätzlich Sonnet 5.5 und Haiku 5.5 (Entscheidung E6) |
+| `provider` | `groq` | Anbieter (Tabelle oben) |
+| `model` | leer | Modell; leer = Standardmodell des Anbieters |
+| `base_url`, `api_key_env` | leer | andere Adresse bzw. Umgebungsvariable (z. B. Ollama auf einem anderen Rechner) |
+| `response_format` | `json_schema` | `json_object` oder `none` für Modelle, die kein Schema können |
 | `effort` | `high` | Gründlichkeit; eine Diagnose wägt mehrere Messreihen ab |
 | `max_tool_calls` | 12 | danach muss der Agent antworten |
-| `max_rows` | 100 | Runden je Aufruf von `get_measurements` |
+| `max_rows` | 100 | Runden je Aufruf von `get_measurements` (bei Groq höchstens 30, wegen 8.000 Tokens pro Minute) |
+| `max_tokens` | 16000 | Ausgabe-Tokens je Anfrage (bei Groq höchstens 4096) |
 | `daily_budget_usd` | 2.0 | `rootping diagnose` fragt die API nicht mehr, wenn heute schon so viel ausgegeben wurde (Summe `cost_usd` in der Datenbank) |
 | `eval_budget_usd` | 5.0 | `rootping lab agent` hört auf, bevor die nächste Diagnose den Betrag überschreiten würde |
-| `prices` | Preisliste vom 08.12.2026 | US-Dollar pro Million Tokens, getrennt nach Eingabe, Cache schreiben, Cache lesen, Ausgabe |
+| `prices` | Claude-Preise vom 08.12.2026 | US-Dollar pro Million Tokens, getrennt nach Eingabe, Cache schreiben, Cache lesen, Ausgabe. Ohne Eintrag (Gratis-Stufen) keine Kosten und keine Budgets |
 
-**Prompt-Caching:** Jede Anfrage setzt `cache_control` (automatisches Caching). Ab der zweiten Anfrage einer Diagnose kommen System-Prompt, Werkzeuge und Verlauf aus dem Cache und kosten bei Opus 5.5 und Sonnet 5.5 nur 5 % des normalen Preises. Ob das wirkt, zeigt `details.usage.cache_read`.
+**Limits der Gratis-Stufen:** Meldet ein Dienst „zu viele Anfragen“ (HTTP 429) oder „überlastet“ (503), wartet RootPing so lange, wie der Dienst sagt (sonst 10, 20, 40 … Sekunden, höchstens 2 Minuten) und versucht es bis zu viermal erneut. Ist das Tageslimit erreicht, scheitert die Diagnose mit Meldung; `lab agent` endet nach drei Fehlern in Folge und macht beim nächsten Aufruf weiter.
+
+**Prompt-Caching (Claude):** Jede Anfrage setzt `cache_control` (automatisches Caching). Ab der zweiten Anfrage einer Diagnose kommen System-Prompt, Werkzeuge und Verlauf aus dem Cache und kosten bei Opus 5.5 und Sonnet 5.5 nur 5 % des normalen Preises. Ob das wirkt, zeigt `details.usage.cache_read`.
 
 **Ablehnung durch das Modell** (`stop_reason = refusal`): Die Diagnose scheitert mit Meldung, es gibt **keinen** automatischen Wechsel auf ein anderes Modell. Sonst stünde in der Auswertung eine Diagnose unter einem Modell, das sie nicht erstellt hat ([ADR-017](adr/017-agent-erste-nachricht-und-antwort.md)).
 
@@ -149,8 +171,12 @@ Alle Werte stehen unter `[agent]` in der Konfiguration ([konfiguration.md](konfi
 
 **Anderes Modell:** `[agent] model` in der Konfiguration oder `--model` auf der Kommandozeile; für die Kostenberechnung einen Eintrag unter `[agent.prices.<modell>]`.
 
-**Andere Schleife** (z. B. Tool Runner des SDK oder Managed Agents): betrifft nur `agent/loop.py`; Werkzeugkasten, Prompt und Antwort bleiben ([ADR-008](adr/008-agent-mit-messages-api.md)).
+**Weiterer Anbieter:** Ist er OpenAI-kompatibel, reicht ein Eintrag in `PRESETS` und im `Literal` `ProviderName` (`agent/settings.py`), dazu eine Zeile in der Tabelle oben. Eine ganz andere Schnittstelle braucht ein Modul in `agent/providers/` mit `start()` und einer Chat-Klasse mit `send()` und `add_results()` (`providers/base.py`).
+
+**Andere Schleife** (z. B. Tool Runner des SDK oder Managed Agents): betrifft nur `agent/loop.py` und die Anbieter; Werkzeugkasten, Prompt und Antwort bleiben ([ADR-008](adr/008-agent-mit-messages-api.md)).
 
 ## Tests
 
 `tests/test_agent.py` läuft ohne API und ohne Kosten: Ein nachgebauter Client (`ScriptedClient`) gibt vorgegebene Antworten in der Form des SDK zurück und merkt sich jede Anfrage. Geprüft werden unter anderem: welche Werkzeuge in welcher Betriebsart sichtbar sind, dass keine Diagnose und kein Szenario-Name an den Agenten geht, die Grenze für Werkzeugaufrufe, Fehler und Ablehnungen, Kosten nach Token-Art, Tagesbudget und Budget der Auswertung, das Weitermachen nach Abbruch und die Vorschau in `lab summary`.
+
+`tests/test_providers.py` prüft die OpenAI-kompatiblen Anbieter mit einem nachgebauten Dienst (`FakeServer`): Übersetzung von Werkzeugen und Schema, Werkzeugaufrufe und -ergebnisse, Warten bei Limits, Fehlermeldungen, fehlende Schlüssel, Auswahl des Anbieters und die Kommandozeile.
