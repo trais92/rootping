@@ -57,6 +57,10 @@ Folge: Labor aus Linux-Netzwerk-Namespaces ohne root statt Docker Compose ([ADR-
 
 Wie im [Projektplan](../projektplan.md#8-arbeitsweise): Akzeptanzkriterien erfüllt, Tests für neue Logik, CI grün auf Windows und Linux, Docstrings und Doku aktualisiert, keine fest verdrahteten Werte (Phasen als Optionen, Netz und Szenarien als Tabellen), keine echten Netzwerkdaten im Repo, per Pull Request gemergt.
 
+## Ergebnis der Laborläufe (08.12.2026)
+
+42 echte Laborläufe mit `baseline-v1` (14 Szenarien × 3, netem in WSL2, etwa 5,5 Stunden): **Regeln 33 von 42 richtig, 0 Fehlalarme.** Die 3 Fehlschläge sind systematisch und genau die vorab erwarteten (Szenarien 9, 11, 14). Bericht: [ergebnisse/labor-baseline-v1.md](../ergebnisse/labor-baseline-v1.md).
+
 ## Zwischenstand
 
 | Punkt | Stand |
