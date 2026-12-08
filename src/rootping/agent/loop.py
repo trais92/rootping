@@ -1,23 +1,22 @@
-"""Die Agent-Schleife: Messages API, Werkzeuge, strukturierte Antwort (ADR-008, ADR-017).
+"""Die Agent-Schleife: Anbieter, Werkzeuge, strukturierte Antwort (ADR-008, ADR-017, ADR-018).
 
 Ablauf einer Diagnose (:func:`diagnose`):
 
 1. Störung, Diagnose-Fenster und Kennzahlen je Messreihe aus der Lese-Schicht
    holen und als erste Nachricht schicken (``prompt.incident_message``).
-2. Schleife: Anfrage an die API. Will das Modell Werkzeuge benutzen
-   (``stop_reason == "tool_use"``), führt der :class:`~rootping.agent.toolbox.Toolbox`
-   sie aus, und alle Ergebnisse gehen in **einer** Nachricht zurück.
-3. Ist die Höchstzahl Werkzeugaufrufe erreicht, wird die nächste Anfrage mit
-   ``tool_choice = none`` gestellt: Das Modell muss jetzt antworten.
-4. Die letzte Antwort folgt dem JSON-Schema aus ``answer.output_schema``
-   (strukturierte Ausgabe) und wird mit Pydantic geprüft.
+2. Schleife: Anfrage an den Anbieter. Will das Modell Werkzeuge benutzen,
+   führt der :class:`~rootping.agent.toolbox.Toolbox` sie aus, und alle
+   Ergebnisse gehen zusammen zurück.
+3. Ist die Höchstzahl Werkzeugaufrufe erreicht, muss das Modell mit der
+   nächsten Anfrage antworten (keine Werkzeuge mehr erlaubt).
+4. Die letzte Antwort ist JSON nach ``answer.output_schema`` und wird mit
+   Pydantic geprüft.
 
-Die Schleife schreibt nichts in die Datenbank. Sie gibt eine fertige
+Die Schleife kennt keinen Anbieter: Sie spricht mit einem
+:class:`~rootping.agent.providers.Provider` (Claude, Groq, Mistral, …).
+Sie schreibt nichts in die Datenbank, sondern gibt eine fertige
 :class:`~rootping.analysis.model.Diagnosis` zurück; speichern tut der Aufrufer
 (``rootping diagnose`` bzw. ``rootping lab agent``).
-
-Für Tests lässt sich der API-Client ersetzen: Alles, was ``messages.create``
-wie das Anthropic-SDK anbietet, funktioniert (:class:`MessagesClient`).
 """
 
 import json
@@ -25,21 +24,22 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Protocol
+from typing import Any
 
-import anthropic
 from pydantic import ValidationError
 
 from rootping import tools
 from rootping.agent.answer import AgentAnswer, output_schema
 from rootping.agent.prompt import PROMPT_VERSION, SYSTEM_PROMPT, incident_message
-from rootping.agent.settings import ModelPrice
+from rootping.agent.providers import Provider, ProviderError, TokenUsage, ToolResult, Turn
 from rootping.agent.toolbox import Mode, Toolbox
 from rootping.analysis.model import Diagnosis, Source
 from rootping.config import Settings
 from rootping.probes.base import Probe
 from rootping.storage import Storage
 from rootping.timeutil import utc_now
+
+__all__ = ["AgentError", "AgentResult", "TokenUsage", "diagnose"]
 
 LIMIT_NOTE = (
     "The tool limit for this diagnosis is reached. Do not call more tools; "
@@ -49,70 +49,6 @@ LIMIT_NOTE = (
 
 MAX_REQUESTS_EXTRA = 3
 """So viele Anfragen mehr als Werkzeugaufrufe sind erlaubt (Sicherung gegen Endlosschleifen)."""
-
-
-class MessagesClient(Protocol):
-    """Ein Client mit ``messages.create`` wie im Anthropic-SDK (``anthropic.Anthropic``).
-
-    Bewusst locker typisiert (``Any``): Das SDK hat für ``create`` viele
-    Überladungen, und Tests setzen ein einfaches Double ein.
-    """
-
-    @property
-    def messages(self) -> Any:
-        """Zugang zur Messages API (``create(**request)`` gibt eine ``Message`` zurück)."""
-        ...
-
-
-@dataclass(frozen=True)
-class TokenUsage:
-    """Verbrauchte Tokens einer Diagnose, nach Art getrennt (verschiedene Preise).
-
-    Attributes:
-        input: Normale Eingabe.
-        cache_write: In den Prompt-Cache geschriebene Eingabe.
-        cache_read: Aus dem Prompt-Cache gelesene Eingabe.
-        output: Ausgabe (einschließlich Nachdenken).
-    """
-
-    input: int = 0
-    cache_write: int = 0
-    cache_read: int = 0
-    output: int = 0
-
-    def plus(self, usage: Any) -> TokenUsage:
-        """Addiert das ``usage``-Objekt einer API-Antwort."""
-        return TokenUsage(
-            self.input + (usage.input_tokens or 0),
-            self.cache_write + (usage.cache_creation_input_tokens or 0),
-            self.cache_read + (usage.cache_read_input_tokens or 0),
-            self.output + (usage.output_tokens or 0),
-        )
-
-    @property
-    def total_input(self) -> int:
-        """Alle Eingabe-Tokens zusammen (für die Spalte ``tokens_in``)."""
-        return self.input + self.cache_write + self.cache_read
-
-    def cost(self, price: ModelPrice | None) -> float | None:
-        """Kosten in US-Dollar oder ``None``, wenn der Preis des Modells unbekannt ist."""
-        if price is None:
-            return None
-        return (
-            self.input * price.input
-            + self.cache_write * price.cache_write
-            + self.cache_read * price.cache_read
-            + self.output * price.output
-        ) / 1_000_000
-
-    def as_dict(self) -> dict[str, int]:
-        """JSON-taugliche Form für ``diagnoses.details``."""
-        return {
-            "input": self.input,
-            "cache_write": self.cache_write,
-            "cache_read": self.cache_read,
-            "output": self.output,
-        }
 
 
 class AgentError(Exception):
@@ -142,7 +78,7 @@ class AgentResult:
 
 
 def diagnose(
-    client: MessagesClient,
+    provider: Provider,
     storage: Storage,
     settings: Settings,
     incident_id: int,
@@ -156,7 +92,7 @@ def diagnose(
     """Lässt den Agenten eine Störung diagnostizieren.
 
     Args:
-        client: API-Client (``anthropic.Anthropic()`` oder Test-Double).
+        provider: Anbieter (``providers.create_provider`` oder Test-Double).
         storage: Nur lesend geöffnete Datenbank.
         settings: Konfiguration (Abschnitte ``[agent]``, ``[thresholds]``, ``[rules]``).
         incident_id: Die Störung.
@@ -170,11 +106,14 @@ def diagnose(
         Diagnose und geprüfte Antwort.
 
     Raises:
-        AgentError: Störung unbekannt, API-Fehler, Abbruch durch das Modell
-            oder ungültige Antwort.
+        AgentError: Störung unbekannt, Fehler beim Anbieter, Abbruch durch das
+            Modell oder ungültige Antwort.
     """
     agent = settings.agent
-    model = model or agent.model
+    try:
+        model = agent.resolved_model(model)
+    except ValueError as err:
+        raise AgentError(str(err)) from err
     price = agent.prices.get(model)
     now = now or utc_now()
     started = clock()
@@ -196,74 +135,54 @@ def diagnose(
         thresholds=settings.thresholds,
         now=now,
         mode=mode,
-        max_rows=agent.max_rows,
+        max_rows=agent.effective_max_rows,
         probes=probes if mode is Mode.OPERATION else (),
     )
     trigger_id = detail.incident.trigger.get("measurement_id")
     if isinstance(trigger_id, int):
         toolbox.seen_measurement_ids.add(trigger_id)
 
-    definitions = toolbox.definitions()
-    first = incident_message(detail, stats, settings.thresholds, live_tools=toolbox.live)
-    messages: list[dict[str, Any]] = [{"role": "user", "content": first}]
     usage = TokenUsage()
     requests = 0
     limit_reached = False
-
-    while True:
-        if requests >= agent.max_tool_calls + MAX_REQUESTS_EXTRA:
-            raise AgentError(f"Abbruch nach {requests} Anfragen ohne Antwort.", usage.cost(price))
-        request: dict[str, Any] = {
-            "model": model,
-            "max_tokens": agent.max_tokens,
-            "system": [{"type": "text", "text": SYSTEM_PROMPT}],
-            "tools": definitions,
-            "messages": messages,
-            "output_config": {
-                "effort": agent.effort,
-                "format": {"type": "json_schema", "schema": output_schema()},
-            },
-            # Automatisches Prompt-Caching: Jede Anfrage liest den Verlauf der
-            # vorigen aus dem Cache und zahlt dafür nur einen Bruchteil.
-            "cache_control": {"type": "ephemeral"},
-            "timeout": agent.timeout_seconds,
-        }
-        if limit_reached:
-            request["tool_choice"] = {"type": "none"}
-        try:
-            response = client.messages.create(**request)
-        except anthropic.AnthropicError as err:
-            raise AgentError(_api_error_text(err), usage.cost(price)) from err
-        requests += 1
-        usage = usage.plus(response.usage)
-
-        if response.stop_reason == "tool_use":
-            # Die Antwort unverändert anhängen (auch Denk-Blöcke): Das Modell
-            # braucht sie in der nächsten Anfrage genau so.
-            messages.append({"role": "assistant", "content": response.content})
-            results: list[dict[str, Any]] = []
-            for block in response.content:
-                if block.type != "tool_use":
-                    continue
-                text, is_error = toolbox.run(block.name, block.input)
-                results.append(
-                    {
-                        "type": "tool_result",
-                        "tool_use_id": block.id,
-                        "content": text,
-                        "is_error": is_error,
-                    }
+    try:
+        chat = provider.start(
+            model=model,
+            system=SYSTEM_PROMPT,
+            first_message=incident_message(
+                detail, stats, settings.thresholds, live_tools=toolbox.live
+            ),
+            tools=toolbox.definitions(),
+            answer_schema=output_schema(),
+        )
+        while True:
+            if requests >= agent.max_tool_calls + MAX_REQUESTS_EXTRA:
+                raise AgentError(
+                    f"Abbruch nach {requests} Anfragen ohne Antwort.", usage.cost(price)
                 )
+            turn = chat.send(force_answer=limit_reached)
+            requests += 1
+            usage = usage + turn.usage
+            if turn.stop != "tool_use":
+                break
+            results = []
+            for use in turn.tool_uses:
+                if use.error:
+                    results.append(ToolResult(use, f"Invalid tool input: {use.error}", True))
+                    continue
+                text, is_error = toolbox.run(use.name, use.input)
+                results.append(ToolResult(use, text, is_error))
+            note = None
             if len(toolbox.calls) >= agent.max_tool_calls:
                 limit_reached = True
-                results.append({"type": "text", "text": LIMIT_NOTE})
-            messages.append({"role": "user", "content": results})
-            continue
-        if response.stop_reason == "end_turn":
-            break
-        raise AgentError(_stop_text(response), usage.cost(price))
+                note = LIMIT_NOTE
+            chat.add_results(results, note)
+    except ProviderError as err:
+        raise AgentError(str(err), usage.cost(price)) from err
 
-    answer = _parse_answer(response, usage.cost(price))
+    if turn.stop != "end":
+        raise AgentError(_stop_text(turn), usage.cost(price))
+    answer = _parse_answer(turn.text, usage.cost(price))
     evidence, unverified = _evidence(answer, toolbox.seen_measurement_ids)
     cost = usage.cost(price)
     diagnosis = Diagnosis(
@@ -283,10 +202,11 @@ def diagnose(
         cost_usd=cost,
         details={
             "prompt_version": PROMPT_VERSION,
+            "provider": provider.name,
             "mode": mode.value,
             "effort": agent.effort,
-            "served_model": getattr(response, "model", model),
-            "sdk": f"anthropic {anthropic.__version__}",
+            "served_model": turn.served_model or model,
+            "sdk": provider.sdk,
             "api_requests": requests,
             "tool_limit_reached": limit_reached,
             "tool_calls": [call.as_dict() for call in toolbox.calls],
@@ -297,9 +217,8 @@ def diagnose(
     return AgentResult(diagnosis=diagnosis, answer=answer)
 
 
-def _parse_answer(response: Any, cost: float | None) -> AgentAnswer:
-    """Liest die strukturierte Antwort aus den Text-Blöcken und prüft sie."""
-    text = "".join(block.text for block in response.content if block.type == "text").strip()
+def _parse_answer(text: str, cost: float | None) -> AgentAnswer:
+    """Liest die JSON-Antwort und prüft sie."""
     try:
         return AgentAnswer.model_validate(json.loads(text))
     except (json.JSONDecodeError, ValidationError) as err:
@@ -323,29 +242,10 @@ def _evidence(answer: AgentAnswer, seen: set[int]) -> tuple[list[dict[str, Any]]
     return evidence, unverified
 
 
-def _stop_text(response: Any) -> str:
+def _stop_text(turn: Turn) -> str:
     """Meldung, wenn das Modell aus einem anderen Grund als „fertig“ aufgehört hat."""
-    reason = response.stop_reason
-    if reason == "max_tokens":
+    if turn.stop == "max_tokens":
         return "Die Antwort war länger als max_tokens erlaubt ([agent] max_tokens erhöhen)."
-    if reason == "refusal":
-        details = getattr(response, "stop_details", None)
-        category = getattr(details, "category", None) if details else None
-        return f"Das Modell hat die Anfrage abgelehnt (Kategorie: {category or 'unbekannt'})."
-    return f"Unerwarteter Abbruch der Antwort (stop_reason = {reason})."
-
-
-def _api_error_text(err: anthropic.AnthropicError) -> str:
-    """Verständliche Meldung zu einem Fehler der API."""
-    if isinstance(err, anthropic.AuthenticationError):
-        return (
-            "Anmeldung bei der Claude API fehlgeschlagen. API-Schlüssel in der "
-            "Umgebungsvariable ANTHROPIC_API_KEY prüfen (docs/agent.md, Einrichten)."
-        )
-    if isinstance(err, anthropic.RateLimitError):
-        return "Die Claude API meldet zu viele Anfragen. Später erneut versuchen."
-    if isinstance(err, anthropic.APIConnectionError):
-        return "Keine Verbindung zur Claude API (Internet oder Proxy prüfen)."
-    if isinstance(err, anthropic.APIStatusError):
-        return f"Fehler der Claude API ({err.status_code}): {err.message}"
-    return f"Fehler der Claude API: {err}"
+    if turn.stop == "refusal":
+        return f"Das Modell hat die Anfrage abgelehnt (Kategorie: {turn.detail or 'unbekannt'})."
+    return f"Unerwarteter Abbruch der Antwort (Grund: {turn.detail or turn.stop})."

@@ -179,6 +179,10 @@ def show_summary(
 @lab_app.command("agent")
 def agent(
     folder: Annotated[Path, typer.Argument(help="Ordner mit Laborläufen.")] = DEFAULT_OUT / "demo",
+    provider: Annotated[
+        str | None,
+        typer.Option(help="Anderer Anbieter als [agent] provider: groq, mistral, gemini, …"),
+    ] = None,
     model: Annotated[
         list[str] | None,
         typer.Option("--model", "-m", help="Modell (mehrfach möglich); Standard: [agent] model."),
@@ -192,16 +196,16 @@ def agent(
         Path | None, typer.Option("--config", "-c", help="Konfigurationsdatei (TOML).")
     ] = None,
 ) -> None:
-    """Lässt den KI-Agenten die Laborläufe eines Ordners diagnostizieren (kostet Geld).
+    """Lässt den KI-Agenten die Laborläufe eines Ordners diagnostizieren.
 
     Der Agent bekommt nur lesende Werkzeuge und sieht weder Regel-Diagnose noch
     Szenario (ADR-014). Jede Diagnose wird in der Datenbank des Laufs gespeichert;
     schon vorhandene zählen mit, ein abgebrochener Lauf macht beim nächsten Aufruf
-    weiter. Braucht einen API-Schlüssel (ANTHROPIC_API_KEY), siehe docs/agent.md.
+    weiter, auch nach einem Tageslimit der Gratis-Stufe. Braucht einen Schlüssel
+    des Anbieters (Standard: Groq, kostenlos), siehe docs/agent.md.
     """
-    # Erst hier importiert: Die übrigen Laborbefehle brauchen das Anthropic-SDK nicht.
-    from rootping.agent.client import create_client
-    from rootping.agent.loop import AgentError
+    # Erst hier importiert: Die übrigen Laborbefehle brauchen den Agenten nicht.
+    from rootping.agent import providers
     from rootping.agent.runs import run_lab_agent
     from rootping.config import ConfigError, load_settings
 
@@ -213,16 +217,19 @@ def agent(
     except ConfigError as err:
         typer.echo(f"Fehler in der Konfiguration:\n{err}", err=True)
         raise typer.Exit(code=2) from err
-    models = model or [settings.agent.model]
     try:
-        client = create_client()
-    except AgentError as err:
+        agent = providers.select(settings.agent, provider, model[0] if model else None)
+        chosen = providers.create_provider(agent)
+    except providers.ProviderError as err:
         typer.echo(str(err), err=True)
         raise typer.Exit(code=1) from err
+    settings = settings.model_copy(update={"agent": agent})
+    models = model or [agent.resolved_model()]
+    typer.echo(f"Anbieter: {agent.preset.label}, Modelle: {', '.join(models)}")
     report = run_lab_agent(
         folder,
         settings,
-        client,
+        chosen,
         models=models,
         repeat=repeat,
         budget_usd=budget,

@@ -4,6 +4,8 @@ Der Client :class:`ScriptedClient` gibt vorgegebene Antworten in der Form des
 Anthropic-SDK zurück (``Message`` mit ``tool_use``- oder Text-Blöcken) und merkt
 sich jede Anfrage. So lässt sich prüfen, was an die API ginge, ohne Kosten und
 ohne Netz. Die Datenbanken stammen aus dem simulierten Labor (``lab demo``).
+Diese Datei prüft Schleife, Werkzeuge und Speichern über den Anbieter Claude;
+die OpenAI-kompatiblen Anbieter prüft ``test_providers.py``.
 """
 
 import json
@@ -21,10 +23,11 @@ from pydantic import ValidationError
 from typer.testing import CliRunner
 
 from rootping import cli
-from rootping.agent import client as client_module
 from rootping.agent.answer import AgentAnswer, Evidence, output_schema
 from rootping.agent.loop import LIMIT_NOTE, AgentError, TokenUsage, diagnose
 from rootping.agent.prompt import PROMPT_VERSION, SYSTEM_PROMPT, incident_message
+from rootping.agent.providers import claude as claude_module
+from rootping.agent.providers.claude import ClaudeProvider
 from rootping.agent.runs import BudgetError, diagnose_and_save, lab_tasks, run_lab_agent
 from rootping.agent.settings import DEFAULT_PRICES, AgentSettings
 from rootping.agent.toolbox import Mode, Toolbox, compact
@@ -40,6 +43,11 @@ from rootping.tools import live
 cli_runner = CliRunner()
 THRESHOLDS = ThresholdsSettings()
 MODEL = "claude-opus-5-5"
+
+
+def claude_settings(**agent: Any) -> Settings:
+    """Konfiguration mit Anbieter Claude (Standard wäre Groq)."""
+    return Settings(agent=AgentSettings(provider="anthropic", **agent))
 
 
 # --- Nachgebauter API-Client -------------------------------------------------------
@@ -99,6 +107,13 @@ class ScriptedClient:
         self.script = list(script)
         self.requests: list[dict[str, Any]] = []
         self.messages = self
+
+    # Zugleich Anbieter für die Schleife: dieselbe Übersetzung wie ClaudeProvider.
+    name = "anthropic"
+    sdk = ClaudeProvider(None).sdk
+
+    def start(self, **kwargs: Any) -> Any:
+        return ClaudeProvider(self).start(**kwargs)
 
     def create(self, **request: Any) -> Message:
         # Kopie der Nachrichtenliste: die Schleife hängt danach weiter an.
@@ -376,7 +391,7 @@ def test_diagnosis_with_one_tool_call(reader: Storage) -> None:
         tool_use("get_stream_stats", window()),
         answer_message(good_answer(other_layers=["dns"])),
     )
-    result = diagnose(client, reader, Settings(), incident_id, mode=Mode.EVALUATION)
+    result = diagnose(client, reader, claude_settings(), incident_id, mode=Mode.EVALUATION)
     d = result.diagnosis
 
     assert d.source is Source.AGENT
@@ -412,7 +427,7 @@ def test_diagnosis_with_one_tool_call(reader: Storage) -> None:
 
 
 def test_tool_limit_forces_an_answer(reader: Storage) -> None:
-    settings = Settings(agent=AgentSettings(max_tool_calls=1))
+    settings = claude_settings(max_tool_calls=1)
     client = ScriptedClient(tool_use("get_events", window()), answer_message(good_answer()))
     result = diagnose(client, reader, settings, first_incident(reader), mode=Mode.EVALUATION)
     second = client.requests[1]
@@ -422,7 +437,7 @@ def test_tool_limit_forces_an_answer(reader: Storage) -> None:
 
 
 def test_endless_tool_use_is_stopped(reader: Storage) -> None:
-    settings = Settings(agent=AgentSettings(max_tool_calls=0))
+    settings = claude_settings(max_tool_calls=0)
     client = ScriptedClient(*[tool_use("get_events", window()) for _ in range(10)])
     with pytest.raises(AgentError, match="Abbruch"):
         diagnose(client, reader, settings, first_incident(reader), mode=Mode.EVALUATION)
@@ -442,7 +457,7 @@ def test_bad_answers_raise_agent_error_with_cost(
 ) -> None:
     client = ScriptedClient(response)
     with pytest.raises(AgentError, match=message) as err:
-        diagnose(client, reader, Settings(), first_incident(reader), mode=Mode.EVALUATION)
+        diagnose(client, reader, claude_settings(), first_incident(reader), mode=Mode.EVALUATION)
     assert err.value.cost_usd is not None
     assert err.value.cost_usd > 0
 
@@ -452,7 +467,7 @@ def test_api_error_becomes_agent_error(reader: Storage) -> None:
         raise anthropic.APIConnectionError(request=_fake_request())
 
     with pytest.raises(AgentError, match="Keine Verbindung"):
-        diagnose(ScriptedClient(fail), reader, Settings(), 1, mode=Mode.EVALUATION)
+        diagnose(ScriptedClient(fail), reader, claude_settings(), 1, mode=Mode.EVALUATION)
 
 
 def _fake_request() -> Any:
@@ -464,7 +479,7 @@ def _fake_request() -> Any:
 
 def test_unknown_incident(reader: Storage) -> None:
     with pytest.raises(AgentError, match="#999"):
-        diagnose(ScriptedClient(), reader, Settings(), 999, mode=Mode.EVALUATION)
+        diagnose(ScriptedClient(), reader, claude_settings(), 999, mode=Mode.EVALUATION)
 
 
 def test_unseen_measurement_ids_are_removed_from_evidence(reader: Storage) -> None:
@@ -477,7 +492,7 @@ def test_unseen_measurement_ids_are_removed_from_evidence(reader: Storage) -> No
         {"measurement_id": 99999, "note": "made up"},
     ]
     client = ScriptedClient(answer_message(good_answer(evidence=evidence)))
-    d = diagnose(client, reader, Settings(), incident_id, mode=Mode.EVALUATION).diagnosis
+    d = diagnose(client, reader, claude_settings(), incident_id, mode=Mode.EVALUATION).diagnosis
     assert [e["measurement_id"] for e in d.evidence] == [trigger_id, None]
     assert d.details["unverified_evidence"] == 1
 
@@ -485,7 +500,7 @@ def test_unseen_measurement_ids_are_removed_from_evidence(reader: Storage) -> No
 def test_other_model_and_unknown_price(reader: Storage) -> None:
     client = ScriptedClient(answer_message(good_answer()))
     d = diagnose(
-        client, reader, Settings(), first_incident(reader), mode=Mode.EVALUATION, model="x-1"
+        client, reader, claude_settings(), first_incident(reader), mode=Mode.EVALUATION, model="x-1"
     ).diagnosis
     assert client.requests[0]["model"] == "x-1"
     assert d.model == "x-1"
@@ -500,7 +515,7 @@ def test_diagnose_and_save_stores_agent_diagnosis(tmp_path: Path) -> None:
     with Storage.open(path, read_only=True) as storage:
         incident_id = first_incident(storage)
     client = ScriptedClient(answer_message(good_answer("dns")))
-    saved = diagnose_and_save(path, Settings(), incident_id, client, probes=LIVE_PROBES)
+    saved = diagnose_and_save(path, claude_settings(), incident_id, client, probes=LIVE_PROBES)
     assert saved.id is not None
     with Storage.open(path, read_only=True) as storage:
         found = [d for d in storage.diagnoses(incident_id) if d.source is Source.AGENT]
@@ -514,7 +529,7 @@ def test_diagnose_and_save_stores_agent_diagnosis(tmp_path: Path) -> None:
 
 def test_daily_budget_stops_before_any_request(tmp_path: Path) -> None:
     path = demo_db(tmp_path, "dns_aus")
-    settings = Settings(agent=AgentSettings(daily_budget_usd=0.01))
+    settings = claude_settings(daily_budget_usd=0.01)
     with Storage.open(path) as storage:
         incident_id = first_incident(storage)
         expensive = Diagnosis(
@@ -544,19 +559,19 @@ def test_lab_tasks_skip_runs_without_incident(lab_folder: Path) -> None:
 
 def test_run_lab_agent_uses_evaluation_mode_and_resumes(lab_folder: Path) -> None:
     client = EndlessClient()
-    report = run_lab_agent(lab_folder, Settings(), client, models=[MODEL], repeat=2)
+    report = run_lab_agent(lab_folder, claude_settings(), client, models=[MODEL], repeat=2)
     assert (report.done, report.skipped, report.failed) == (4, 0, [])
     assert report.cost_usd > 0
     for request in client.requests:
         assert "get_rule_diagnosis" not in [t["name"] for t in request["tools"]]
     # Zweiter Aufruf: alles schon da, keine Anfrage.
-    again = run_lab_agent(lab_folder, Settings(), EndlessClient(), models=[MODEL], repeat=2)
+    again = run_lab_agent(lab_folder, claude_settings(), EndlessClient(), models=[MODEL], repeat=2)
     assert (again.done, again.skipped) == (0, 2)
 
 
 def test_run_lab_agent_stops_at_budget(lab_folder: Path) -> None:
     report = run_lab_agent(
-        lab_folder, Settings(), EndlessClient(), models=[MODEL], repeat=3, budget_usd=0.02
+        lab_folder, claude_settings(), EndlessClient(), models=[MODEL], repeat=3, budget_usd=0.02
     )
     assert report.stopped_by_budget
     assert report.done == 1
@@ -564,13 +579,13 @@ def test_run_lab_agent_stops_at_budget(lab_folder: Path) -> None:
 
 def test_run_lab_agent_stops_after_repeated_failures(lab_folder: Path) -> None:
     client = ScriptedClient(*[answer_message("kaputt") for _ in range(5)])
-    report = run_lab_agent(lab_folder, Settings(), client, models=[MODEL], repeat=3)
+    report = run_lab_agent(lab_folder, claude_settings(), client, models=[MODEL], repeat=3)
     assert len(report.failed) == 3
     assert report.done == 0
 
 
 def test_summary_shows_agent_verdicts_next_to_rules(lab_folder: Path) -> None:
-    run_lab_agent(lab_folder, Settings(), EndlessClient(), models=[MODEL], repeat=1)
+    run_lab_agent(lab_folder, claude_settings(), EndlessClient(), models=[MODEL], repeat=1)
     results = summary.summarize_folder(lab_folder)
     by_name = {r.run.scenario: r for r in results}
     kombiniert = by_name["kombiniert"].agent
@@ -626,10 +641,11 @@ def test_cli_diagnose_with_agent(
 ) -> None:
     path = demo_db(tmp_path, "dns_aus")
     monkeypatch.setattr(
-        client_module, "create_client", lambda: ScriptedClient(answer_message(good_answer("dns")))
+        claude_module, "create_client", lambda: ScriptedClient(answer_message(good_answer("dns")))
     )
     result = cli_runner.invoke(
-        cli.app, ["diagnose", "1", "--agent", "--no-live", "--db", str(path)]
+        cli.app,
+        ["diagnose", "1", "--agent", "--provider", "anthropic", "--no-live", "--db", str(path)],
     )
     assert result.exit_code == 0, result.output
     assert "von agent" in result.output
@@ -642,14 +658,18 @@ def test_cli_diagnose_agent_without_credentials(
     path = demo_db(tmp_path, "dns_aus")
     nothing = SimpleNamespace(api_key=None, auth_token=None, credentials=None)
     monkeypatch.setattr(anthropic, "Anthropic", lambda: nothing)
-    result = cli_runner.invoke(cli.app, ["diagnose", "1", "--agent", "--db", str(path)])
+    result = cli_runner.invoke(
+        cli.app, ["diagnose", "1", "--agent", "--provider", "anthropic", "--db", str(path)]
+    )
     assert result.exit_code == 1
     assert "ANTHROPIC_API_KEY" in result.output
 
 
 def test_cli_lab_agent_and_summary(lab_folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(client_module, "create_client", EndlessClient)
-    result = cli_runner.invoke(cli.app, ["lab", "agent", str(lab_folder)])
+    monkeypatch.setattr(claude_module, "create_client", EndlessClient)
+    result = cli_runner.invoke(
+        cli.app, ["lab", "agent", str(lab_folder), "--provider", "anthropic"]
+    )
     assert result.exit_code == 0, result.output
     assert "Neu: 2 Diagnosen" in result.output
     result = cli_runner.invoke(cli.app, ["lab", "summary", str(lab_folder)])
@@ -659,5 +679,5 @@ def test_cli_lab_agent_and_summary(lab_folder: Path, monkeypatch: pytest.MonkeyP
 
 def test_create_client_with_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
-    client = client_module.create_client()
+    client = claude_module.create_client()
     assert client.api_key == "sk-ant-test"

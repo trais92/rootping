@@ -17,7 +17,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from rootping.agent.loop import AgentError, MessagesClient, diagnose
+from rootping.agent.loop import AgentError, diagnose
+from rootping.agent.providers import Provider
 from rootping.agent.toolbox import Mode
 from rootping.analysis.model import Diagnosis, Source
 from rootping.config import Settings
@@ -44,7 +45,7 @@ def diagnose_and_save(
     path: Path,
     settings: Settings,
     incident_id: int,
-    client: MessagesClient,
+    provider: Provider,
     *,
     probes: Sequence[Probe[Any]] = (),
     model: str | None = None,
@@ -56,7 +57,7 @@ def diagnose_and_save(
         path: Pfad der Datenbank.
         settings: Konfiguration.
         incident_id: Die Störung.
-        client: API-Client.
+        provider: Anbieter des Sprachmodells.
         probes: Probes für Live-Werkzeuge; leer = ohne Live-Messung.
         model: Anderes Modell als in der Konfiguration.
         now: Jetzt (Tests ersetzen es).
@@ -79,7 +80,7 @@ def diagnose_and_save(
             )
         with Storage.open(path, read_only=True) as reader:
             result = diagnose(
-                client,
+                provider,
                 reader,
                 settings,
                 incident_id,
@@ -146,7 +147,7 @@ def lab_tasks(folder: Path) -> list[LabTask]:
 def run_lab_agent(
     folder: Path,
     settings: Settings,
-    client: MessagesClient,
+    provider: Provider,
     *,
     models: Sequence[str],
     repeat: int = 1,
@@ -161,8 +162,8 @@ def run_lab_agent(
     Args:
         folder: Ordner mit Laborläufen (``*.db``).
         settings: Konfiguration.
-        client: API-Client.
-        models: Modelle, z. B. ``["claude-opus-5-5"]``.
+        provider: Anbieter des Sprachmodells.
+        models: Modelle, z. B. ``["openai/gpt-oss-120b"]``.
         repeat: Diagnosen je Störung und Modell.
         budget_usd: Höchstbetrag für diesen Aufruf; ``None`` = ``[agent] eval_budget_usd``,
             0 = kein Limit.
@@ -188,7 +189,7 @@ def run_lab_agent(
                     on_progress(f"Budget von {limit:.2f} $ erreicht, Lauf endet.")
                     return report
                 try:
-                    diagnosis = _lab_diagnosis(task, settings, client, model)
+                    diagnosis = _lab_diagnosis(task, settings, provider, model)
                 except AgentError as err:
                     report.failed.append(f"{task.label} ({model}, {i}): {err}")
                     report.cost_usd += err.cost_usd or 0.0
@@ -218,14 +219,12 @@ def _existing(task: LabTask, model: str) -> int:
     return sum(1 for d in found if d.source is Source.AGENT and d.model == model)
 
 
-def _lab_diagnosis(
-    task: LabTask, settings: Settings, client: MessagesClient, model: str
-) -> Diagnosis:
+def _lab_diagnosis(task: LabTask, settings: Settings, provider: Provider, model: str) -> Diagnosis:
     """Eine Diagnose im Auswertungsmodus erstellen und in der Datenbank des Laufs speichern."""
     with Storage.open(task.path) as writer:
         with Storage.open(task.path, read_only=True) as reader:
             result = diagnose(
-                client,
+                provider,
                 reader,
                 settings,
                 task.incident_id,

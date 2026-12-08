@@ -1,16 +1,123 @@
 """Einstellungen des KI-Agenten: Abschnitt ``[agent]`` der Konfiguration (``docs/agent.md``).
 
-Modell, Gründlichkeit, Grenzen und Preise stehen hier und nicht im Code der
-Schleife. Wer ein anderes Modell ausprobieren will, ändert nur die
-Konfiguration (oder ``--model`` auf der Kommandozeile).
+Anbieter, Modell, Gründlichkeit, Grenzen und Preise stehen hier und nicht im
+Code der Schleife. Wer einen anderen Anbieter oder ein anderes Modell
+ausprobieren will, ändert nur die Konfiguration (oder ``--provider`` und
+``--model`` auf der Kommandozeile).
 """
 
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
-"""Gründlichkeit des Modells (``output_config.effort`` der Messages API)."""
+"""Gründlichkeit des Modells (``output_config.effort`` bei Claude, ``reasoning_effort`` sonst)."""
+
+ProviderName = Literal["groq", "mistral", "gemini", "openrouter", "ollama", "anthropic"]
+"""Anbieter, die RootPing kennt (ADR-018)."""
+
+ResponseFormat = Literal["json_schema", "json_object", "none"]
+"""Wie OpenAI-kompatible Anbieter um JSON gebeten werden (``response_format``)."""
+
+
+@dataclass(frozen=True)
+class ProviderPreset:
+    """Feste Angaben zu einem Anbieter.
+
+    Attributes:
+        label: Name für Menschen.
+        base_url: Adresse der OpenAI-kompatiblen Schnittstelle (leer bei Claude).
+        api_key_env: Umgebungsvariable mit dem Schlüssel (leer = kein Schlüssel nötig).
+        model: Standardmodell; leer = muss in ``[agent] model`` stehen.
+        effort: Ob der Anbieter ``reasoning_effort`` versteht.
+        key_url: Wo man einen Schlüssel bekommt.
+        free: Ob es eine kostenlose Stufe gibt.
+        max_rows: Obergrenze für ``[agent] max_rows`` (0 = keine), wegen enger
+            Token-Limits der Gratis-Stufe.
+        max_tokens: Obergrenze für ``[agent] max_tokens`` (0 = keine), aus demselben Grund.
+    """
+
+    label: str
+    base_url: str
+    api_key_env: str
+    model: str
+    effort: bool
+    key_url: str
+    free: bool
+    max_rows: int = 0
+    max_tokens: int = 0
+
+
+PRESETS: dict[str, ProviderPreset] = {
+    "mistral": ProviderPreset(
+        label="Mistral",
+        base_url="https://api.mistral.ai/v1",
+        api_key_env="MISTRAL_API_KEY",
+        model="mistral-small-latest",
+        effort=False,
+        key_url="https://console.mistral.ai/api-keys",
+        free=True,
+    ),
+    "gemini": ProviderPreset(
+        label="Google Gemini",
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+        api_key_env="GEMINI_API_KEY",
+        model="gemini-3.8-flash",
+        effort=True,
+        key_url="https://aistudio.google.com/apikey",
+        free=True,
+    ),
+    "groq": ProviderPreset(
+        label="Groq",
+        base_url="https://api.groq.com/openai/v1",
+        api_key_env="GROQ_API_KEY",
+        model="openai/gpt-oss-120b",
+        effort=True,
+        key_url="https://console.groq.com/keys",
+        free=True,
+        # Gratis-Stufe: 8 000 Tokens pro Minute; eine Anfrage darf nicht größer sein.
+        max_rows=30,
+        max_tokens=4096,
+    ),
+    "openrouter": ProviderPreset(
+        label="OpenRouter",
+        base_url="https://openrouter.ai/api/v1",
+        api_key_env="OPENROUTER_API_KEY",
+        model="",
+        effort=False,
+        key_url="https://openrouter.ai/keys",
+        free=True,
+    ),
+    "ollama": ProviderPreset(
+        label="Ollama (lokal)",
+        base_url="http://localhost:11434/v1",
+        api_key_env="",
+        model="",
+        effort=False,
+        key_url="https://ollama.com/download",
+        free=True,
+    ),
+    "anthropic": ProviderPreset(
+        label="Anthropic Claude",
+        base_url="",
+        api_key_env="ANTHROPIC_API_KEY",
+        model="claude-opus-5-5",
+        effort=True,
+        key_url="https://platform.claude.com",
+        free=False,
+    ),
+}
+"""Anbieter mit Adresse, Schlüssel und Standardmodell (Stand 08.12.2026).
+
+Standard ist Groq: kostenlos ohne Karte, Werkzeuge, keine Nutzung der Daten
+zum Training, offizielle Limits 30 Anfragen pro Minute, 1 000 pro Tag,
+200 000 Tokens pro Tag (console.groq.com/docs/rate-limits, abgerufen 08.12.2026).
+
+Modellnamen ändern sich; das Standardmodell lässt sich mit ``[agent] model``
+oder ``--model`` überschreiben. OpenRouter und Ollama haben kein Standardmodell,
+weil das Angebot dort ständig wechselt bzw. vom eigenen Rechner abhängt.
+"""
 
 
 class ModelPrice(BaseModel):
@@ -44,10 +151,19 @@ bei RootPing nicht vor.
 
 
 class AgentSettings(BaseModel):
-    """Abschnitt ``[agent]``: Modell, Grenzen und Kosten des KI-Agenten.
+    """Abschnitt ``[agent]``: Anbieter, Modell, Grenzen und Kosten des KI-Agenten.
 
     Attributes:
-        model: Modell-ID der Messages API.
+        provider: Anbieter (:data:`PRESETS`). Standard ist Groq, weil es dort
+            eine kostenlose Stufe mit Werkzeugen gibt (ADR-018).
+        model: Modell-ID beim Anbieter; leer = Standardmodell des Anbieters.
+        base_url: Andere Adresse der OpenAI-kompatiblen Schnittstelle (z. B.
+            Ollama auf einem anderen Rechner); leer = Adresse des Anbieters.
+        api_key_env: Andere Umgebungsvariable für den Schlüssel; leer = die des Anbieters.
+        response_format: Wie OpenAI-kompatible Anbieter um JSON gebeten werden.
+            ``json_schema`` (Standard) gibt das Schema mit; ``json_object`` oder
+            ``none`` für Modelle, die das nicht können. Das Schema steht dann
+            nur im Prompt, geprüft wird die Antwort immer.
         effort: Gründlichkeit (``low`` bis ``max``). ``high`` lohnt sich für
             eine Diagnose, die mehrere Messreihen gegeneinander abwägt.
         max_tool_calls: Höchstzahl Werkzeugaufrufe pro Diagnose. Danach muss der
@@ -66,7 +182,11 @@ class AgentSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    model: str = "claude-opus-5-5"
+    provider: ProviderName = "groq"
+    model: str = ""
+    base_url: str = ""
+    api_key_env: str = ""
+    response_format: ResponseFormat = "json_schema"
     effort: Effort = "high"
     max_tool_calls: int = Field(default=12, ge=0, le=50)
     max_tokens: int = Field(default=16000, ge=1024, le=64000)
@@ -75,3 +195,34 @@ class AgentSettings(BaseModel):
     daily_budget_usd: float = Field(default=2.0, ge=0)
     eval_budget_usd: float = Field(default=5.0, ge=0)
     prices: dict[str, ModelPrice] = Field(default_factory=lambda: dict(DEFAULT_PRICES))
+
+    @property
+    def preset(self) -> ProviderPreset:
+        """Feste Angaben des gewählten Anbieters."""
+        return PRESETS[self.provider]
+
+    @property
+    def effective_max_rows(self) -> int:
+        """``max_rows``, begrenzt durch den Anbieter."""
+        cap = self.preset.max_rows
+        return min(self.max_rows, cap) if cap else self.max_rows
+
+    @property
+    def effective_max_tokens(self) -> int:
+        """``max_tokens``, begrenzt durch den Anbieter."""
+        cap = self.preset.max_tokens
+        return min(self.max_tokens, cap) if cap else self.max_tokens
+
+    def resolved_model(self, override: str | None = None) -> str:
+        """Modell für eine Diagnose: ``--model``, sonst ``[agent] model``, sonst Standard.
+
+        Raises:
+            ValueError: Der Anbieter hat kein Standardmodell und keins ist gesetzt.
+        """
+        model = override or self.model or self.preset.model
+        if not model:
+            raise ValueError(
+                f"Für {self.preset.label} gibt es kein Standardmodell: "
+                "[agent] model oder --model setzen (docs/agent.md, Anbieter)."
+            )
+        return model

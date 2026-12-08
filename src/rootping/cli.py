@@ -330,11 +330,13 @@ DatabaseOption = Annotated[
 def diagnose(
     incident: Annotated[int, typer.Argument(help="Nummer der Störung (siehe 'status' oder Web).")],
     agent: Annotated[
-        bool, typer.Option("--agent", help="Den KI-Agenten diagnostizieren lassen (kostet Geld).")
+        bool, typer.Option("--agent", help="Den KI-Agenten diagnostizieren lassen.")
     ] = False,
-    model: Annotated[
-        str | None, typer.Option(help="Anderes Modell als [agent] model, z. B. claude-sonnet-5-5.")
+    provider: Annotated[
+        str | None,
+        typer.Option(help="Anderer Anbieter als [agent] provider: groq, mistral, gemini, …"),
     ] = None,
+    model: Annotated[str | None, typer.Option(help="Anderes Modell als [agent] model.")] = None,
     live: Annotated[
         bool,
         typer.Option("--live/--no-live", help="Darf der Agent jetzt nachmessen (Ping, DNS)?"),
@@ -347,14 +349,14 @@ def diagnose(
     Der Agent liest die gespeicherten Messungen mit denselben Werkzeugen wie die
     Weboberfläche, kann (mit --live) Router, Internet-Ziele und DNS jetzt
     nachmessen und speichert seine Diagnose neben der Regel-Diagnose. Braucht
-    einen API-Schlüssel (ANTHROPIC_API_KEY), siehe docs/agent.md.
+    einen Schlüssel des Anbieters (Standard: Groq, kostenlos), siehe docs/agent.md.
     """
     settings = _load(config)
     if database is not None:
         settings = settings.model_copy(update={"database": database})
     path = settings.database_path()
     if agent:
-        _run_agent(settings, path, incident, model=model, live=live)
+        _run_agent(settings, path, incident, provider=provider, model=model, live=live)
     with _open_read_only(settings) as storage:
         diagnoses = storage.diagnoses(incident) if storage.has_incident_tables() else []
         found = storage.incident(incident) if storage.has_incident_tables() else None
@@ -371,11 +373,17 @@ def diagnose(
 
 
 def _run_agent(
-    settings: Settings, path: Path, incident: int, *, model: str | None, live: bool
+    settings: Settings,
+    path: Path,
+    incident: int,
+    *,
+    provider: str | None,
+    model: str | None,
+    live: bool,
 ) -> None:
     """Lässt den Agenten diagnostizieren und speichert; beendet bei Fehlern mit Meldung."""
-    # Erst hier importiert: Die übrigen Befehle brauchen das Anthropic-SDK nicht.
-    from rootping.agent.client import create_client
+    # Erst hier importiert: Die übrigen Befehle brauchen den Agenten nicht.
+    from rootping.agent import providers
     from rootping.agent.loop import AgentError
     from rootping.agent.runs import diagnose_and_save
 
@@ -383,11 +391,19 @@ def _run_agent(
         typer.echo(f"Keine Datenbank unter {path}.", err=True)
         raise typer.Exit(code=1)
     setup_logging("diagnose")
-    typer.echo(f"Agent diagnostiziert Störung #{incident} mit {model or settings.agent.model} …")
     try:
-        client = create_client()
+        agent = providers.select(settings.agent, provider, model)
+        settings = settings.model_copy(update={"agent": agent})
+        typer.echo(
+            f"Agent diagnostiziert Störung #{incident} mit {agent.preset.label}, "
+            f"Modell {agent.resolved_model()} …"
+        )
+        chosen = providers.create_provider(agent)
         probes = build_probes(settings) if live else []
-        diagnose_and_save(path, settings, incident, client, probes=probes, model=model)
+        diagnose_and_save(path, settings, incident, chosen, probes=probes)
+    except providers.ProviderError as err:
+        typer.echo(f"Diagnose nicht möglich: {err}", err=True)
+        raise typer.Exit(code=1) from err
     except AgentError as err:
         typer.echo(f"Diagnose fehlgeschlagen: {err}", err=True)
         raise typer.Exit(code=1) from err
