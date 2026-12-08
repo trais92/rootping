@@ -20,7 +20,7 @@ from typer.testing import CliRunner
 from rootping import cli
 from rootping.analysis.model import Diagnosis, LabRun, Layer, Source
 from rootping.config import Settings, load_settings
-from rootping.lab import check, dnsserver, runner, scenarios, sim, summary
+from rootping.lab import check, dnsserver, report, runner, scenarios, sim, summary
 from rootping.lab import topology as topo
 from rootping.lab.scenarios import Action, Fault, Pulse, Scenario
 from rootping.lab.topology import LabError, Topology
@@ -530,3 +530,40 @@ def test_cli_lab_demo(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert "Treffer der Regeln: 2 von 2" in result.output
     assert len(list(tmp_path.glob("*-demo.db"))) == 2
+
+
+# --- Bericht ----------------------------------------------------------------------
+
+
+def test_report_table_and_confusion_matrix(tmp_path: Path) -> None:
+    for name in ("provider_latenz", "router_ping_langsam", "grenzwert"):
+        sim.run_demo(scenarios.find([name])[0], tmp_path, runner.Phases(), seed=1, now=lambda: T0)
+    results = summary.summarize_folder(tmp_path)
+    rows = {row.name: row for row in report.scenario_rows(results)}
+    assert rows["provider_latenz"].hits == 1
+    assert rows["router_ping_langsam"].answers == {Layer.HEIMNETZ: 1}
+    assert rows["grenzwert"].answers == {Layer.KEINE_STOERUNG: 1}, "keine Störung erkannt"
+
+    matrix = report.confusion(results)
+    assert matrix[Layer.PROVIDER] == {Layer.PROVIDER: 1, Layer.KEINE_STOERUNG: 1}
+    assert matrix[Layer.KEINE_STOERUNG] == {Layer.HEIMNETZ: 1}
+
+    text = report.markdown(results, T0, str(tmp_path))
+    assert "Treffer der Regeln: 1 von 3 Läufen" in text
+    assert "Art: simulation" in text
+    assert "| `provider` | · | **1** |" in text
+
+
+def test_report_warns_about_mixed_folder(tmp_path: Path) -> None:
+    sim.run_demo(scenarios.find(["dns_aus"])[0], tmp_path, runner.Phases(), seed=1, now=lambda: T0)
+    _db_with_run(tmp_path / "echt.db", Layer.DNS, [(5, Layer.DNS)])
+    text = report.markdown(summary.summarize_folder(tmp_path), T0, "x")
+    assert "simulierte und echte Läufe" in text
+
+
+def test_cli_lab_report_writes_file(tmp_path: Path) -> None:
+    _db_with_run(tmp_path / "lauf.db", Layer.DNS, [(5, Layer.DNS)])
+    out = tmp_path / "bericht" / "labor.md"
+    result = cli_runner.invoke(cli.app, ["lab", "report", str(tmp_path), "--output", str(out)])
+    assert result.exit_code == 0, result.output
+    assert "Treffer der Regeln: 1 von 1" in out.read_text(encoding="utf-8")

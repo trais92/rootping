@@ -149,10 +149,11 @@ Die Datenbanken landen im Ordner `rootping-lab` neben dem Repository und lassen 
 | `rootping lab run provider_verlust` | ein Lauf (Name oder Nummer, mehrere möglich) |
 | `rootping lab run all --repeat 3` | alle Szenarien je dreimal ([auswertung.md](auswertung.md): etwa 5,5 Stunden) |
 | `rootping lab summary [ordner]` | Vorschau pro Lauf: erwartet, Regeln, Treffer, Zeit bis zur Erkennung, Fehlalarme |
+| `rootping lab report [ordner] -o bericht.md` | Bericht über alle Läufe als Markdown: Tabelle pro Szenario und Konfusionsmatrix der Regeln |
 
 Optionen von `run`: `--repeat`, `--out`, `--before`, `--during`, `--after` (Sekunden je Phase, Standard 120/180/120) und `--long` (Störungsphase von `normal`, Standard 900). Für schnelle Versuche reichen kürzere Phasen, aber mindestens etwa 150 s Störung: DNS wird nur alle 30 s gemessen, und eine Störung braucht 3 auffällige Runden hintereinander oder 4 in 2 Minuten ([erkennung.md](erkennung.md)).
 
-`summary` ist nur eine **Vorschau**: Treffer heißt, die Regel-Diagnose der ersten Störung in der Störungsphase (bis 60 s danach) nennt die erwartete Schicht; bei erwarteter `keine_stoerung` darf keine Störung entstehen. Die verbindliche Bewertung mit Agent, Konfusionsmatrix und allen Kennzahlen folgt in Sprint 6 nach [auswertung.md](auswertung.md).
+`summary` und `report` sind eine **Vorschau** der Regel-Baseline. `report` fasst mehrere Läufe pro Szenario zusammen (Treffer, Antworten der Regeln, Median der Erkennungszeit, Fehlalarme) und zeigt die Konfusionsmatrix; er nennt Art (`netem` oder `simulation`) und Programmstand und warnt, wenn ein Ordner beides mischt. Für beide gilt: Treffer heißt, die Regel-Diagnose der ersten Störung in der Störungsphase (bis 60 s danach) nennt die erwartete Schicht; bei erwarteter `keine_stoerung` darf keine Störung entstehen. Die verbindliche Bewertung mit Agent, Konfusionsmatrix und allen Kennzahlen folgt in Sprint 6 nach [auswertung.md](auswertung.md).
 
 ## Wichtig für die Auswertung
 
@@ -186,7 +187,7 @@ Optionen von `run`: `--repeat`, `--out`, `--before`, `--during`, `--after` (Seku
 | Adressen, Knoten oder Abschnitte ändern | `lab/topology.py` (Tabellen `VETHS`, `ROUTES`, `LINKS`) |
 | die Dauer der Phasen ändern | Optionen von `rootping lab run`, Standardwerte in `runner.Phases` |
 | was zu einem Lauf gespeichert wird | `LabRunner._params` in `lab/runner.py`, Tabelle `lab_runs` ([datenmodell.md](datenmodell.md#lab_runs)) |
-| die Vorschau ändern | `lab/summary.py` |
+| die Vorschau ändern | `lab/summary.py` (pro Lauf), `lab/report.py` (Bericht) |
 | die Demo genauer machen (z. B. ein neuer netem-Parameter) | `lab/sim.py` (`parse_netem`, `Simulator`) |
 | das Docker-Image ändern | `lab/Dockerfile` |
 
