@@ -23,6 +23,7 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from rootping.agent.settings import AgentSettings
 from rootping.analysis.anomaly import ThresholdsSettings
 from rootping.analysis.detector import IncidentSettings
 from rootping.analysis.rules import RulesSettings
@@ -78,6 +79,7 @@ class Settings(BaseSettings):
         incidents: Wann eine Störung beginnt und endet.
         rules: Zeitfenster und Grenzen der Regel-Diagnose.
         web: Adresse, Port und Aktualisierung der Weboberfläche (``rootping web``).
+        agent: Modell, Grenzen und Kosten des KI-Agenten (``docs/agent.md``).
     """
 
     model_config = SettingsConfigDict(
@@ -94,6 +96,7 @@ class Settings(BaseSettings):
     incidents: IncidentSettings = Field(default_factory=IncidentSettings)
     rules: RulesSettings = Field(default_factory=RulesSettings)
     web: WebSettings = Field(default_factory=WebSettings)
+    agent: AgentSettings = Field(default_factory=AgentSettings)
 
     @classmethod
     def settings_customise_sources(

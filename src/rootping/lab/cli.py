@@ -3,13 +3,15 @@
 - ``rootping lab list``: alle Szenarien mit Störung und erwarteter Ursache.
 - ``rootping lab check``: prüft in etwa 30 Sekunden, ob das Labor hier läuft.
 - ``rootping lab run <szenario …>``: Laborläufe, jeder in eine eigene Datenbank.
-- ``rootping lab summary [ordner]``: Vorschau, ob die Regeln richtig lagen (nur lesend).
+- ``rootping lab summary [ordner]``: Vorschau, ob Regeln und Agent richtig lagen (nur lesend).
+- ``rootping lab agent [ordner]``: der KI-Agent diagnostiziert die Laborläufe,
+  nur mit lesenden Werkzeugen (``docs/agent.md``, ADR-014).
 - ``rootping lab demo [szenario …]``: dieselben Szenarien simuliert, in Sekunden,
   auf jedem Rechner (auch Windows ohne WSL).
 
 ``check`` und ``run`` laufen nur unter Linux, unter Windows in WSL2. Sie starten
 sich selbst in eigenen Namespaces neu (``runner.enter_namespaces``); deshalb
-sind sie ohne root möglich. ``list``, ``demo`` und ``summary`` laufen überall.
+sind sie ohne root möglich. ``list``, ``demo``, ``summary`` und ``agent`` laufen überall.
 """
 
 import sys
@@ -152,6 +154,7 @@ def demo(
                 typer.echo(f"{scenario.number:>2} {scenario.name:<20} {_summary_line(result)}")
     hits = sum(r.hit for r in results)
     typer.echo(f"\nTreffer der Regeln: {hits} von {len(results)} (Simulation, Ordner {out})")
+    typer.echo(f"KI-Agent dazu (kostet Geld): rootping lab agent {out}")
     typer.echo("Echte Störungen mit netem: rootping lab run (Linux/WSL2), siehe docs/labor.md.")
 
 
@@ -159,7 +162,7 @@ def demo(
 def show_summary(
     folder: Annotated[Path, typer.Argument(help="Ordner mit Laborläufen.")] = DEFAULT_OUT,
 ) -> None:
-    """Zeigt für jeden Laborlauf, ob die Regel-Diagnose die erwartete Ursache fand (nur lesend)."""
+    """Zeigt je Laborlauf, ob Regeln und KI-Agent die erwartete Ursache fanden (nur lesend)."""
     if not folder.is_dir():
         typer.echo(f"Ordner nicht gefunden: {folder}", err=True)
         raise typer.Exit(code=1)
@@ -169,19 +172,92 @@ def show_summary(
         return
     for result in results:
         typer.echo(f"{result.path.stem:<45} {_summary_line(result)}")
-    hits = sum(r.hit for r in results)
-    alarms = sum(r.false_alarms for r in results)
-    typer.echo(f"\nTreffer der Regeln: {hits} von {len(results)}, Fehlalarme: {alarms}")
+    _print_totals(results)
     typer.echo("Vorschau; die Auswertung nach docs/auswertung.md folgt in Sprint 6.")
 
 
+@lab_app.command("agent")
+def agent(
+    folder: Annotated[Path, typer.Argument(help="Ordner mit Laborläufen.")] = DEFAULT_OUT / "demo",
+    model: Annotated[
+        list[str] | None,
+        typer.Option("--model", "-m", help="Modell (mehrfach möglich); Standard: [agent] model."),
+    ] = None,
+    repeat: Annotated[int, typer.Option(min=1, help="Diagnosen je Störung und Modell.")] = 1,
+    budget: Annotated[
+        float | None,
+        typer.Option(min=0, help="Höchstbetrag in US-Dollar (Standard: [agent] eval_budget_usd)."),
+    ] = None,
+    config: Annotated[
+        Path | None, typer.Option("--config", "-c", help="Konfigurationsdatei (TOML).")
+    ] = None,
+) -> None:
+    """Lässt den KI-Agenten die Laborläufe eines Ordners diagnostizieren (kostet Geld).
+
+    Der Agent bekommt nur lesende Werkzeuge und sieht weder Regel-Diagnose noch
+    Szenario (ADR-014). Jede Diagnose wird in der Datenbank des Laufs gespeichert;
+    schon vorhandene zählen mit, ein abgebrochener Lauf macht beim nächsten Aufruf
+    weiter. Braucht einen API-Schlüssel (ANTHROPIC_API_KEY), siehe docs/agent.md.
+    """
+    # Erst hier importiert: Die übrigen Laborbefehle brauchen das Anthropic-SDK nicht.
+    from rootping.agent.client import create_client
+    from rootping.agent.loop import AgentError
+    from rootping.agent.runs import run_lab_agent
+    from rootping.config import ConfigError, load_settings
+
+    if not folder.is_dir():
+        typer.echo(f"Ordner nicht gefunden: {folder}", err=True)
+        raise typer.Exit(code=1)
+    try:
+        settings = load_settings(config)
+    except ConfigError as err:
+        typer.echo(f"Fehler in der Konfiguration:\n{err}", err=True)
+        raise typer.Exit(code=2) from err
+    models = model or [settings.agent.model]
+    try:
+        client = create_client()
+    except AgentError as err:
+        typer.echo(str(err), err=True)
+        raise typer.Exit(code=1) from err
+    report = run_lab_agent(
+        folder,
+        settings,
+        client,
+        models=models,
+        repeat=repeat,
+        budget_usd=budget,
+        on_progress=typer.echo,
+    )
+    typer.echo(
+        f"\nNeu: {report.done} Diagnosen, übersprungen: {report.skipped}, "
+        f"Fehler: {len(report.failed)}, Kosten: {report.cost_usd:.3f} $"
+        + (" (Budget erreicht)" if report.stopped_by_budget else "")
+    )
+    typer.echo(f"Vergleich mit den Regeln: rootping lab summary {folder}")
+    if report.failed:
+        raise typer.Exit(code=1)
+
+
+def _print_totals(results: list[summary.RunSummary]) -> None:
+    """Gesamtzeile: Treffer der Regeln und je Modell des Agenten, Fehlalarme."""
+    hits = sum(r.hit for r in results)
+    alarms = sum(r.false_alarms for r in results)
+    typer.echo(f"\nTreffer der Regeln: {hits} von {len(results)}, Fehlalarme: {alarms}")
+    for model, (agent_hits, count) in summary.agent_totals(results).items():
+        typer.echo(f"Treffer des Agenten ({model}): {agent_hits} von {count}")
+
+
 def _summary_line(result: summary.RunSummary) -> str:
-    """Eine Zeile: erwartet, Regeln, Treffer, Erkennungszeit, Fehlalarme."""
+    """Eine Zeile: erwartet, Regeln, Treffer, Erkennungszeit, Fehlalarme, Agent je Modell."""
     expected = result.run.expected_layer.value
     rules = result.rules_layer.value if result.rules_layer else "keine Störung"
     detection = f"{result.detection_s:.0f} s" if result.detection_s is not None else "–"
     mark = "Treffer" if result.hit else "falsch "
-    return (
+    line = (
         f"erwartet {expected:<14} Regeln {rules:<14} {mark}  "
         f"Erkennung {detection:>5}  Fehlalarme {result.false_alarms}"
     )
+    for verdict in result.agent:
+        layers = ",".join(layer.value for layer in verdict.layers)
+        line += f"  KI {layers} ({verdict.hits}/{len(verdict.layers)})"
+    return line
