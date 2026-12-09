@@ -325,6 +325,21 @@ def test_errors_become_agent_errors(reader: Storage, response: HttpResponse, mes
                  mode=Mode.EVALUATION)  # fmt: skip
 
 
+def test_timeout_is_retried_and_full_error_shown(reader: Storage) -> None:
+    message = (
+        "You exceeded your current quota.\\n"
+        "* Quota exceeded for metric: input_token_count, limit: 250000"
+    )
+    body = json.dumps([{"error": {"code": 429, "message": message}}])
+    quota = HttpResponse(429, {}, body)
+    server = FakeServer(TimeoutError("The read operation timed out"), *[quota] * 5)
+    with pytest.raises(AgentError, match="limit: 250000") as err:
+        diagnose(server.provider("gemini"), reader, settings_for("gemini"),
+                 first_incident(reader), mode=Mode.EVALUATION)  # fmt: skip
+    assert "[{" not in str(err.value)
+    assert len(server.requests) == 6  # 1 Zeitüberschreitung + 1 + 4 Wiederholungen
+
+
 def test_connection_error(reader: Storage) -> None:
     server = FakeServer(OSError("Name or service not known"))
     with pytest.raises(AgentError, match="Keine Verbindung zu Groq"):
@@ -340,7 +355,7 @@ def test_default_provider_is_free() -> None:
     assert agent.provider == "gemini"
     assert agent.preset.free
     assert agent.resolved_model() == "gemini-3.8-flash"
-    assert agent.effective_max_rows == 100
+    assert agent.effective_max_rows == 30
     groq = AgentSettings(provider="groq")
     assert (groq.effective_max_rows, groq.effective_max_tokens) == (15, 2048)
 

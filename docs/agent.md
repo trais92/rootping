@@ -142,13 +142,15 @@ Alle Werte stehen unter `[agent]` in der Konfiguration ([konfiguration.md](konfi
 | `response_format` | `json_schema` | `json_object` oder `none` für Modelle, die kein Schema können. Groq erlaubt JSON-Modus nicht zusammen mit Werkzeugen; dort steht das Schema nur im System-Prompt. Lehnt ein anderer Dienst die Kombination ab (HTTP 400), fragt RootPing einmal ohne nach |
 | `effort` | `high` | Gründlichkeit; eine Diagnose wägt mehrere Messreihen ab |
 | `max_tool_calls` | 12 | danach muss der Agent antworten |
-| `max_rows` | 100 | Runden je Aufruf von `get_measurements` (bei Groq höchstens 15, wegen 8.000 Tokens pro Minute) |
+| `max_rows` | 100 | Runden je Aufruf von `get_measurements` (bei Gemini, Mistral, OpenRouter höchstens 30, bei Groq 15, wegen der Token-Kontingente) |
 | `max_tokens` | 16000 | Ausgabe-Tokens je Anfrage (bei Groq höchstens 2048) |
 | `daily_budget_usd` | 2.0 | `rootping diagnose` fragt die API nicht mehr, wenn heute schon so viel ausgegeben wurde (Summe `cost_usd` in der Datenbank) |
 | `eval_budget_usd` | 5.0 | `rootping lab agent` hört auf, bevor die nächste Diagnose den Betrag überschreiten würde |
 | `prices` | Claude-Preise vom 08.12.2026 | US-Dollar pro Million Tokens, getrennt nach Eingabe, Cache schreiben, Cache lesen, Ausgabe. Ohne Eintrag (Gratis-Stufen) keine Kosten und keine Budgets |
 
-**Limits der Gratis-Stufen:** Meldet ein Dienst „zu viele Anfragen“ (HTTP 429) oder „überlastet“ (503), wartet RootPing so lange, wie der Dienst sagt (sonst 10, 20, 40 … Sekunden, höchstens 2 Minuten) und versucht es bis zu viermal erneut. Ist das Tageslimit erreicht, scheitert die Diagnose mit Meldung; `lab agent` endet nach drei Fehlern in Folge und macht beim nächsten Aufruf weiter.
+**Limits der Gratis-Stufen:** Meldet ein Dienst „zu viele Anfragen“ (HTTP 429) oder „überlastet“ (503), wartet RootPing so lange, wie der Dienst sagt (sonst 10, 20, 40 … Sekunden, höchstens 2 Minuten) und versucht es bis zu viermal erneut. Zeitüberschreitungen werden zweimal wiederholt. Ist das Tageskontingent erreicht, scheitert die Diagnose mit der vollständigen Meldung des Dienstes; `lab agent` endet nach drei Fehlern in Folge und macht beim nächsten Aufruf weiter.
+
+**Wie weit Gratis-Kontingente reichen:** Eine Diagnose mit sechs Werkzeugaufrufen brauchte im ersten echten Lauf (Gemini, 09.12.2026) rund 60.000 Eingabe-Tokens, weil jede Anfrage den bisherigen Verlauf mitschickt. Danach war das Gratis-Kontingent erschöpft. Ein Vergleich über alle Demo-Läufe braucht mit einer Gratis-Stufe deshalb mehrere Tage (`lab agent` täglich neu starten) oder eine Stufe mit Abrechnung. Seitdem liefern Werkzeuge bei Gemini, Mistral und OpenRouter höchstens 30 Messrunden je Aufruf (bei Groq 15).
 
 **Prompt-Caching (Claude):** Jede Anfrage setzt `cache_control` (automatisches Caching). Ab der zweiten Anfrage einer Diagnose kommen System-Prompt, Werkzeuge und Verlauf aus dem Cache und kosten bei Opus 5.5 und Sonnet 5.5 nur 5 % des normalen Preises. Ob das wirkt, zeigt `details.usage.cache_read`.
 

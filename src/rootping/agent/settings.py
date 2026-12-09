@@ -61,6 +61,7 @@ PRESETS: dict[str, ProviderPreset] = {
         effort=False,
         key_url="https://console.mistral.ai/api-keys",
         free=True,
+        max_rows=30,  # Gratis-Kontingente zählen Tokens; kleinere Werkzeug-Antworten
     ),
     "gemini": ProviderPreset(
         label="Google Gemini",
@@ -70,6 +71,7 @@ PRESETS: dict[str, ProviderPreset] = {
         effort=True,
         key_url="https://aistudio.google.com/apikey",
         free=True,
+        max_rows=30,  # Gratis-Kontingente zählen Tokens; kleinere Werkzeug-Antworten
     ),
     "groq": ProviderPreset(
         label="Groq",
@@ -94,6 +96,7 @@ PRESETS: dict[str, ProviderPreset] = {
         effort=False,
         key_url="https://openrouter.ai/keys",
         free=True,
+        max_rows=30,  # Gratis-Kontingente zählen Tokens; kleinere Werkzeug-Antworten
     ),
     "ollama": ProviderPreset(
         label="Ollama (lokal)",

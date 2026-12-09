@@ -20,7 +20,6 @@ Alle Ursachen (nur Agent, nur kombinierte Szenarien sind interessant):
 ``layer`` und ``other_layers`` nennen zusammen genau die erwarteten Schichten.
 """
 
-from collections import Counter
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
@@ -139,27 +138,52 @@ def summarize_folder(folder: Path) -> list[RunSummary]:
     return [s for s in found if s is not None]
 
 
-def agent_totals(results: list[RunSummary]) -> dict[str, tuple[int, int]]:
-    """Treffer und Anzahl Diagnosen des Agenten je Modell über mehrere Läufe.
+@dataclass(frozen=True)
+class AgentTotals:
+    """Zählung des Agenten über mehrere Läufe, für ein Modell.
 
-    Läufe ohne Störung in der Phase zählen je Modell einmal mit (Treffer nur
-    bei erwarteter ``keine_stoerung``), sobald das Modell in irgendeinem Lauf
-    diagnostiziert hat. So bleibt die Grundmenge dieselbe wie bei den Regeln.
+    Attributes:
+        hits: Richtige Diagnosen.
+        diagnoses: Alle Diagnosen.
+        quiet_hits: Läufe ohne Störung in der Phase, die richtig sind
+            (erwartet ``keine_stoerung``); hier gibt es nichts zu diagnostizieren,
+            gezählt wird wie bei den Regeln.
+        quiet_runs: Läufe ohne Störung in der Phase.
+        missing: Läufe mit Störung, für die dieses Modell noch keine Diagnose hat
+            (z. B. weil ein Limit den Lauf beendet hat).
+    """
+
+    hits: int
+    diagnoses: int
+    quiet_hits: int
+    quiet_runs: int
+    missing: int
+
+
+def agent_totals(results: list[RunSummary]) -> dict[str, AgentTotals]:
+    """Treffer des Agenten je Modell über mehrere Läufe.
+
+    Diagnosen und Läufe ohne Störung werden getrennt gezählt, damit eine
+    Zeile wie „1 von 1“ nicht mit Läufen vermischt wird, in denen der Agent
+    gar nichts zu tun hatte. Läufe mit Störung ohne Diagnose stehen unter
+    ``missing``.
     """
     models = sorted({v.model for r in results for v in r.agent})
-    totals: Counter[str] = Counter()
-    counts: Counter[str] = Counter()
-    for r in results:
-        verdicts = {v.model: v for v in r.agent}
-        for model in models:
-            verdict = verdicts.get(model)
+    totals: dict[str, AgentTotals] = {}
+    for model in models:
+        hits = diagnoses = quiet_hits = quiet_runs = missing = 0
+        for r in results:
+            verdict = next((v for v in r.agent if v.model == model), None)
             if verdict is not None:
-                totals[model] += verdict.hits
-                counts[model] += len(verdict.layers)
+                hits += verdict.hits
+                diagnoses += len(verdict.layers)
             elif r.incident_id is None:
-                totals[model] += int(r.hit)
-                counts[model] += 1
-    return {model: (totals[model], counts[model]) for model in models}
+                quiet_hits += int(r.hit)
+                quiet_runs += 1
+            else:
+                missing += 1
+        totals[model] = AgentTotals(hits, diagnoses, quiet_hits, quiet_runs, missing)
+    return totals
 
 
 def _agent_verdicts(run: LabRun, diagnoses: list[Diagnosis]) -> list[AgentVerdict]:

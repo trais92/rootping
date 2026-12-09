@@ -593,8 +593,8 @@ def test_summary_shows_agent_verdicts_next_to_rules(lab_folder: Path) -> None:
     assert kombiniert[0].all_causes == 0  # dns fehlt
     assert by_name["router_ping_langsam"].agent[0].hits == 0
     assert by_name["normal"].agent == []
-    # „normal“ ohne Störung zählt für das Modell als Treffer mit, wie bei den Regeln.
-    assert summary.agent_totals(results) == {MODEL: (2, 3)}
+    # „normal“ ohne Störung wird getrennt gezählt (richtig, wie bei den Regeln).
+    assert summary.agent_totals(results) == {MODEL: summary.AgentTotals(1, 2, 1, 1, 0)}
 
 
 def test_names_all_causes() -> None:
@@ -673,7 +673,8 @@ def test_cli_lab_agent_and_summary(lab_folder: Path, monkeypatch: pytest.MonkeyP
     assert result.exit_code == 0, result.output
     assert "Neu: 2 Diagnosen" in result.output
     result = cli_runner.invoke(cli.app, ["lab", "summary", str(lab_folder)])
-    assert "Treffer des Agenten (claude-opus-5-5): 2 von 3" in result.output
+    assert "Treffer des Agenten (claude-opus-5-5): 1 von 2 Diagnosen" in result.output
+    assert "Läufe ohne Störung: 1 von 1 richtig" in result.output
     assert "KI provider (1/1)" in result.output
 
 

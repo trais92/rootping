@@ -39,6 +39,9 @@ from rootping.agent.settings import AgentSettings, ProviderPreset
 MAX_RETRIES = 4
 """So oft wird eine Anfrage nach „zu viele Anfragen“ wiederholt."""
 
+MAX_TIMEOUT_RETRIES = 2
+"""So oft wird eine Anfrage nach einer Zeitüberschreitung wiederholt."""
+
 MAX_WAIT_SECONDS = 120.0
 """Höchstens so lange wird vor einer Wiederholung gewartet."""
 
@@ -310,19 +313,25 @@ class OpenAICompatibleChat:
     def _post(self, body: dict[str, Any]) -> dict[str, Any]:
         """Schickt die Anfrage; wartet bei 429/503 und versucht es erneut."""
         data = json.dumps(body).encode()
-        for attempt in range(MAX_RETRIES + 2):  # +1 für den Versuch ohne JSON-Modus
+        timeouts = limited = 0
+        while True:  # endet: jede Wiederholung zählt gegen ein eigenes Höchstmaß
             try:
                 response = self.transport(self.url, data, self.headers, self.timeout)
             except OSError as err:
+                # Zeitüberschreitung (überlasteter Dienst): bis zu zweimal neu versuchen.
+                if "timed out" in str(err) and timeouts < MAX_TIMEOUT_RETRIES:
+                    timeouts += 1
+                    continue
                 raise ProviderError(
                     f"Keine Verbindung zu {self.label} ({self.url}): {err}"
                 ) from err
-            if response.status in (429, 503) and attempt < MAX_RETRIES:
-                wait = _retry_after(response, attempt)
+            if response.status in (429, 503) and limited < MAX_RETRIES:
+                wait = _retry_after(response, limited)
+                limited += 1
                 self.waited_seconds += wait
                 self.sleep(wait)
                 continue
-            if response.status == 400 and "response_format" in body:
+            if response.status == 400 and "response_format" in body:  # höchstens einmal
                 # Manche Dienste (z. B. Groq) erlauben JSON-Modus nicht zusammen mit
                 # Werkzeugen. Dann ohne response_format weiter, für den Rest des
                 # Gesprächs: Das Schema steht ohnehin im System-Prompt.
@@ -340,7 +349,6 @@ class OpenAICompatibleChat:
             if not isinstance(parsed, dict):
                 raise ProviderError(f"Antwort von {self.label} ist kein JSON-Objekt.")
             return parsed
-        raise AssertionError("unreachable")  # pragma: no cover
 
 
 def _retry_after(response: HttpResponse, attempt: int) -> float:
@@ -355,11 +363,7 @@ def _retry_after(response: HttpResponse, attempt: int) -> float:
 
 def _status_text(label: str, response: HttpResponse) -> str:
     """Verständliche Meldung zu einem HTTP-Fehler des Dienstes."""
-    try:
-        error = json.loads(response.body).get("error", {})
-        message = error.get("message") if isinstance(error, dict) else str(error)
-    except ValueError, AttributeError:
-        message = response.body[:300]
+    message = _error_message(response.body)
     match response.status:
         case 401 | 403:
             hint = "Schlüssel prüfen"
@@ -372,6 +376,19 @@ def _status_text(label: str, response: HttpResponse) -> str:
         case _:
             hint = "später erneut versuchen"
     return f"Fehler von {label} ({response.status}, {hint}): {message}"
+
+
+def _error_message(body: str) -> str:
+    """Fehlertext aus der Antwort; manche Dienste (Gemini) schicken eine Liste von Fehlern."""
+    try:
+        parsed: Any = json.loads(body)
+    except ValueError:
+        return body.strip()[:1000]
+    if isinstance(parsed, list) and parsed:
+        parsed = parsed[0]
+    error = parsed.get("error", parsed) if isinstance(parsed, dict) else parsed
+    message = error.get("message", error) if isinstance(error, dict) else error
+    return " ".join(str(message).split())[:1000]
 
 
 def _tool_use(call: dict[str, Any]) -> ToolUse:

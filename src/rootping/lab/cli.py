@@ -276,8 +276,13 @@ def _print_totals(results: list[summary.RunSummary]) -> None:
     hits = sum(r.hit for r in results)
     alarms = sum(r.false_alarms for r in results)
     typer.echo(f"\nTreffer der Regeln: {hits} von {len(results)}, Fehlalarme: {alarms}")
-    for model, (agent_hits, count) in summary.agent_totals(results).items():
-        typer.echo(f"Treffer des Agenten ({model}): {agent_hits} von {count}")
+    for model, t in summary.agent_totals(results).items():
+        line = f"Treffer des Agenten ({model}): {t.hits} von {t.diagnoses} Diagnosen"
+        if t.quiet_runs:
+            line += f"; Läufe ohne Störung: {t.quiet_hits} von {t.quiet_runs} richtig (wie Regeln)"
+        if t.missing:
+            line += f"; noch ohne Diagnose: {t.missing} Störungen"
+        typer.echo(line)
 
 
 def _summary_line(result: summary.RunSummary) -> str:
