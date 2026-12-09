@@ -1,4 +1,4 @@
-"""OpenAI-kompatible Anbieter: Gemini, Groq, OpenRouter, Ollama (ADR-018).
+"""OpenAI-kompatible Anbieter: Gemini, Mistral, Groq, OpenRouter, Ollama (ADR-018).
 
 Diese Dienste bieten dieselbe Schnittstelle „Chat Completions“ an
 (``POST {base_url}/chat/completions``). RootPing spricht sie direkt mit der

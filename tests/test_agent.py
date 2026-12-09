@@ -46,7 +46,7 @@ MODEL = "claude-opus-5-5"
 
 
 def claude_settings(**agent: Any) -> Settings:
-    """Konfiguration mit Anbieter Claude (Standard wäre Groq)."""
+    """Konfiguration mit Anbieter Claude (Standard wäre Gemini)."""
     return Settings(agent=AgentSettings(provider="anthropic", **agent))
 
 

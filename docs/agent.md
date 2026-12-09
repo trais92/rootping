@@ -4,25 +4,25 @@
 
 Bei einer Störung grenzt ein KI-Agent die Ursache Schicht für Schicht ein. Er liest die gespeicherten Messungen mit denselben Werkzeugen wie die Weboberfläche, kann im Betrieb Router, Internet-Ziele und DNS nachmessen und schreibt seine Diagnose in dieselbe Tabelle wie die Regel-Baseline (`diagnoses`, Spalte `source = agent`). Die Weboberfläche zeigt beide Diagnosen nebeneinander.
 
-Das Sprachmodell dahinter ist wählbar. Standard ist ein **kostenloser** Anbieter (Groq), sodass jeder RootPing ohne Bezahlung ausprobieren kann.
+Das Sprachmodell dahinter ist wählbar. Standard ist ein **kostenloser** Anbieter (Google Gemini), sodass jeder RootPing ohne Bezahlung ausprobieren kann.
 
 ## Anbieter
 
 | `provider` | Kosten | Schlüssel (Umgebungsvariable) | Standardmodell | Bemerkung |
 |---|---|---|---|---|
-| `groq` (**Standard**) | gratis, ohne Karte | `GROQ_API_KEY`, von [console.groq.com/keys](https://console.groq.com/keys) | `openai/gpt-oss-120b` | Gratis: 30 Anfragen/min, 1.000/Tag, aber nur **8.000 Tokens pro Minute** (eine Anfrage samt Antwortlänge darf nicht größer sein) und 200.000/Tag; reicht nur für kurze Diagnosen mit wenigen Werkzeugaufrufen. Keine Nutzung zum Training |
+| `gemini` (**Standard**) | gratis für Flash-Modelle, ohne Karte | `GEMINI_API_KEY`, von [aistudio.google.com](https://aistudio.google.com/apikey) | `gemini-3.8-flash` | Limits je Projekt (im AI Studio); in der EU kein Training, sonst schon |
 | `mistral` | gratis (Stufe „Experiment“), ohne Karte, mit Handynummer | `MISTRAL_API_KEY`, von [console.mistral.ai](https://console.mistral.ai/api-keys) | `mistral-small-latest` | großzügigere Limits; **Anfragen dürfen zum Training genutzt werden** |
-| `gemini` | gratis für Flash-Modelle, ohne Karte | `GEMINI_API_KEY`, von [aistudio.google.com](https://aistudio.google.com/apikey) | `gemini-3.8-flash` | Limits je Projekt (im AI Studio); in der EU kein Training, sonst schon |
+| `groq` | gratis, ohne Karte | `GROQ_API_KEY`, von [console.groq.com/keys](https://console.groq.com/keys) | `openai/gpt-oss-120b` | Gratis: 30 Anfragen/min, 1.000/Tag, aber nur **8.000 Tokens pro Minute** (eine Anfrage samt Antwortlänge darf nicht größer sein) und 200.000/Tag; reicht nur für kurze Diagnosen mit wenigen Werkzeugaufrufen. Keine Nutzung zum Training |
 | `openrouter` | gratis für Modelle mit `:free` | `OPENROUTER_API_KEY`, von [openrouter.ai/keys](https://openrouter.ai/keys) | – (`model` setzen) | 50 Anfragen/Tag ohne Guthaben; Training je nach Modell |
 | `ollama` | gratis, lokal | keiner | – (`model` setzen) | läuft auf dem eigenen Rechner, nichts verlässt ihn; braucht einen kräftigen PC, kleine Modelle diagnostizieren schwächer |
 | `anthropic` | kostenpflichtig (Guthaben in der Claude Console) | `ANTHROPIC_API_KEY` oder `ant auth login` | `claude-opus-5-5` | Maßstab der Auswertung (Entscheidung E6); Prompt-Caching |
 
 Stand der Limits und Bedingungen: 08.12.2026, Quellen in [ADR-018](adr/018-anbieter-waehlbar-standard-kostenlos.md). Gratis-Stufen ändern sich ohne Ankündigung. Ohne hinterlegte Zahlung kann ein Gratis-Schlüssel nichts kosten; schlimmstenfalls meldet der Dienst „Limit erreicht“.
 
-**Einrichten (Beispiel Groq):** Schlüssel anlegen, dann in die Umgebungsvariable:
+**Einrichten (Beispiel Gemini):** Im Google AI Studio „Create API key“ wählen (keine Abrechnung einrichten, dann bleibt es gratis), dann in die Umgebungsvariable:
 
-- Windows (PowerShell, aktuelle Sitzung): `$env:GROQ_API_KEY = "gsk_…"`; dauerhaft: `setx GROQ_API_KEY "gsk_…"` und ein neues Fenster öffnen.
-- Linux: `export GROQ_API_KEY=gsk_…`
+- Windows (PowerShell, aktuelle Sitzung): `$env:GEMINI_API_KEY = "…"`; dauerhaft: `setx GEMINI_API_KEY "…"` und ein neues Fenster öffnen.
+- Linux: `export GEMINI_API_KEY=…`
 
 Anderer Anbieter: `provider = "mistral"` unter `[agent]` in `config.toml` oder einmalig `--provider mistral`. Der Schlüssel gehört nie in `config.toml` oder ins Repository. Fehlt er, sagt RootPing vor der ersten Anfrage, welche Variable fehlt und wo es einen Schlüssel gibt.
 
@@ -52,7 +52,7 @@ uv run rootping lab summary ~/rootping-lab/demo   # Regeln und Agent im Vergleic
 sequenceDiagram
   participant CLI as rootping diagnose / lab agent
   participant Loop as agent/loop.py
-  participant API as Anbieter (Groq, Claude, …)
+  participant API as Anbieter (Gemini, Claude, …)
   participant Tools as agent/toolbox.py → tools/
   CLI->>Loop: Störung, Betriebsart
   Loop->>Tools: get_incident + get_stream_stats (Diagnose-Fenster)
@@ -136,7 +136,7 @@ Alle Werte stehen unter `[agent]` in der Konfiguration ([konfiguration.md](konfi
 
 | Einstellung | Standard | Wirkung |
 |---|---|---|
-| `provider` | `groq` | Anbieter (Tabelle oben) |
+| `provider` | `gemini` | Anbieter (Tabelle oben) |
 | `model` | leer | Modell; leer = Standardmodell des Anbieters |
 | `base_url`, `api_key_env` | leer | andere Adresse bzw. Umgebungsvariable (z. B. Ollama auf einem anderen Rechner) |
 | `response_format` | `json_schema` | `json_object` oder `none` für Modelle, die kein Schema können. Groq erlaubt JSON-Modus nicht zusammen mit Werkzeugen; dort steht das Schema nur im System-Prompt. Lehnt ein anderer Dienst die Kombination ab (HTTP 400), fragt RootPing einmal ohne nach |

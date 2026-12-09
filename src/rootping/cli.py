@@ -334,7 +334,7 @@ def diagnose(
     ] = False,
     provider: Annotated[
         str | None,
-        typer.Option(help="Anderer Anbieter als [agent] provider: groq, mistral, gemini, …"),
+        typer.Option(help="Anderer Anbieter als [agent] provider: gemini, mistral, groq, …"),
     ] = None,
     model: Annotated[str | None, typer.Option(help="Anderes Modell als [agent] model.")] = None,
     live: Annotated[
@@ -349,7 +349,7 @@ def diagnose(
     Der Agent liest die gespeicherten Messungen mit denselben Werkzeugen wie die
     Weboberfläche, kann (mit --live) Router, Internet-Ziele und DNS jetzt
     nachmessen und speichert seine Diagnose neben der Regel-Diagnose. Braucht
-    einen Schlüssel des Anbieters (Standard: Groq, kostenlos), siehe docs/agent.md.
+    einen Schlüssel des Anbieters (Standard: Gemini, kostenlos), siehe docs/agent.md.
     """
     settings = _load(config)
     if database is not None:

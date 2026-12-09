@@ -76,11 +76,11 @@ Erklärung: [weboberflaeche.md](weboberflaeche.md). Änderungen gelten nach eine
 
 ### KI-Agent (seit Sprint 5)
 
-Erklärung: [agent.md](agent.md). Der Schlüssel des Anbieters kommt **nicht** aus dieser Datei, sondern aus einer Umgebungsvariable (z. B. `GROQ_API_KEY`; Übersicht in [agent.md](agent.md#anbieter)).
+Erklärung: [agent.md](agent.md). Der Schlüssel des Anbieters kommt **nicht** aus dieser Datei, sondern aus einer Umgebungsvariable (z. B. `GEMINI_API_KEY`; Übersicht in [agent.md](agent.md#anbieter)).
 
 | Schlüssel | Standard | Bedeutung |
 |---|---|---|
-| `agent.provider` | `"groq"` | Anbieter: `groq` (kostenlos), `mistral`, `gemini`, `openrouter`, `ollama`, `anthropic`; einmalig auch per `--provider` ([ADR-018](adr/018-anbieter-waehlbar-standard-kostenlos.md)) |
+| `agent.provider` | `"gemini"` | Anbieter: `gemini` (kostenlos), `mistral`, `groq`, `openrouter`, `ollama`, `anthropic`; einmalig auch per `--provider` ([ADR-018](adr/018-anbieter-waehlbar-standard-kostenlos.md)) |
 | `agent.model` | `""` | Modell beim Anbieter; leer = Standardmodell des Anbieters; einmalig auch per `--model` |
 | `agent.base_url` | `""` | andere Adresse der OpenAI-kompatiblen Schnittstelle, z. B. `"http://pc:11434/v1"` für Ollama auf einem anderen Rechner |
 | `agent.api_key_env` | `""` | andere Umgebungsvariable für den Schlüssel |

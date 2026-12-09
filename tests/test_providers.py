@@ -337,10 +337,12 @@ def test_connection_error(reader: Storage) -> None:
 
 def test_default_provider_is_free() -> None:
     agent = AgentSettings()
-    assert agent.provider == "groq"
+    assert agent.provider == "gemini"
     assert agent.preset.free
-    assert agent.resolved_model() == "openai/gpt-oss-120b"
-    assert agent.effective_max_rows == 15
+    assert agent.resolved_model() == "gemini-3.8-flash"
+    assert agent.effective_max_rows == 100
+    groq = AgentSettings(provider="groq")
+    assert (groq.effective_max_rows, groq.effective_max_tokens) == (15, 2048)
 
 
 def test_missing_key_names_variable_and_where_to_get_one(
@@ -401,7 +403,7 @@ def test_cli_diagnose_with_groq(
 
     monkeypatch.setattr(providers, "create_provider", fake)
     result = cli_runner.invoke(
-        cli.app, ["diagnose", "1", "--agent", "--no-live", "--db", str(path)]
+        cli.app, ["diagnose", "1", "--agent", "--provider", "groq", "--no-live", "--db", str(path)]
     )
     assert result.exit_code == 0, result.output
     assert "Groq" in result.output
@@ -411,9 +413,10 @@ def test_cli_diagnose_with_groq(
 def test_cli_diagnose_without_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, restore_logging: None
 ) -> None:
-    monkeypatch.delenv("GROQ_API_KEY")
+    monkeypatch.delenv("GEMINI_API_KEY")
     scenario = scenarios.find(["dns_aus"])[0]
     path = sim.run_demo(scenario, tmp_path, runner.Phases(), seed=1)
     result = cli_runner.invoke(cli.app, ["diagnose", "1", "--agent", "--db", str(path)])
     assert result.exit_code == 1
-    assert "GROQ_API_KEY" in result.output
+    assert "GEMINI_API_KEY" in result.output
+    assert "aistudio.google.com" in result.output

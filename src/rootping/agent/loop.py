@@ -13,7 +13,7 @@ Ablauf einer Diagnose (:func:`diagnose`):
    Pydantic geprüft.
 
 Die Schleife kennt keinen Anbieter: Sie spricht mit einem
-:class:`~rootping.agent.providers.Provider` (Claude, Groq, Mistral, …).
+:class:`~rootping.agent.providers.Provider` (Gemini, Mistral, Claude, …).
 Sie schreibt nichts in die Datenbank, sondern gibt eine fertige
 :class:`~rootping.analysis.model.Diagnosis` zurück; speichern tut der Aufrufer
 (``rootping diagnose`` bzw. ``rootping lab agent``).

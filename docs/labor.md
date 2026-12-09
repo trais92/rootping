@@ -148,7 +148,7 @@ Die Datenbanken landen im Ordner `rootping-lab` neben dem Repository und lassen 
 | `rootping lab check` | prüft in etwa 30 Sekunden Aufbau, Pings, DNS, netem und den Filter für Szenario 11 |
 | `rootping lab run provider_verlust` | ein Lauf (Name oder Nummer, mehrere möglich) |
 | `rootping lab run all --repeat 3` | alle Szenarien je dreimal ([auswertung.md](auswertung.md): etwa 5,5 Stunden) |
-| `rootping lab agent [ordner]` | KI-Agent diagnostiziert jede Störung der Läufe (Schlüssel des Anbieters nötig, Standard Groq kostenlos, [agent.md](agent.md#anbieter)); Optionen `--provider`, `--model` (mehrfach), `--repeat`, `--budget` |
+| `rootping lab agent [ordner]` | KI-Agent diagnostiziert jede Störung der Läufe (Schlüssel des Anbieters nötig, Standard Gemini kostenlos, [agent.md](agent.md#anbieter)); Optionen `--provider`, `--model` (mehrfach), `--repeat`, `--budget` |
 | `rootping lab summary [ordner]` | Vorschau pro Lauf: erwartet, Regeln, Treffer, Zeit bis zur Erkennung, Fehlalarme, dazu die Schichten des Agenten, falls vorhanden |
 | `rootping lab report [ordner] -o bericht.md` | Bericht über alle Läufe als Markdown: Tabelle pro Szenario und Konfusionsmatrix der Regeln |
 

@@ -105,10 +105,10 @@ max_points       = 600          # höchstens so viele Punkte pro Linie im Verlau
 # KI-Agent ("rootping diagnose --agent", "rootping lab agent", docs/agent.md).
 # Braucht einen API-Schlüssel in der Umgebungsvariable ANTHROPIC_API_KEY.
 [agent]
-# Anbieter: groq (Standard, kostenlos), mistral, gemini, openrouter, ollama (lokal),
+# Anbieter: gemini (Standard, kostenlos), mistral, groq, openrouter, ollama (lokal),
 # anthropic (Claude, kostenpflichtig). Schlüssel kommt aus einer Umgebungsvariable,
-# z. B. GROQ_API_KEY; Übersicht in docs/agent.md, Abschnitt „Anbieter“.
-provider         = "groq"
+# z. B. GEMINI_API_KEY; Übersicht in docs/agent.md, Abschnitt „Anbieter“.
+provider         = "gemini"
 model            = ""                 # leer = Standardmodell des Anbieters
 base_url         = ""                 # leer = Adresse des Anbieters (z. B. Ollama auf anderem Rechner)
 api_key_env      = ""                 # leer = Umgebungsvariable des Anbieters

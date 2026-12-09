@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 """Gründlichkeit des Modells (``output_config.effort`` bei Claude, ``reasoning_effort`` sonst)."""
 
-ProviderName = Literal["groq", "mistral", "gemini", "openrouter", "ollama", "anthropic"]
+ProviderName = Literal["gemini", "mistral", "groq", "openrouter", "ollama", "anthropic"]
 """Anbieter, die RootPing kennt (ADR-018)."""
 
 ResponseFormat = Literal["json_schema", "json_object", "none"]
@@ -116,9 +116,10 @@ PRESETS: dict[str, ProviderPreset] = {
 }
 """Anbieter mit Adresse, Schlüssel und Standardmodell (Stand 08.12.2026).
 
-Standard ist Groq: kostenlos ohne Karte, Werkzeuge, keine Nutzung der Daten
-zum Training, offizielle Limits 30 Anfragen pro Minute, 1 000 pro Tag,
-200 000 Tokens pro Tag (console.groq.com/docs/rate-limits, abgerufen 08.12.2026).
+Standard ist Gemini (Flash-Modelle gratis, ohne Karte und Handynummer, in der
+EU keine Nutzung der Daten zum Training). Groq war zuerst Standard, erlaubt
+gratis aber nur 8 000 Tokens pro Minute; eine Anfrage des Agenten ist größer
+(Labor-Lauf am 09.12.2026).
 
 Modellnamen ändern sich; das Standardmodell lässt sich mit ``[agent] model``
 oder ``--model`` überschreiben. OpenRouter und Ollama haben kein Standardmodell,
@@ -160,8 +161,8 @@ class AgentSettings(BaseModel):
     """Abschnitt ``[agent]``: Anbieter, Modell, Grenzen und Kosten des KI-Agenten.
 
     Attributes:
-        provider: Anbieter (:data:`PRESETS`). Standard ist Groq, weil es dort
-            eine kostenlose Stufe mit Werkzeugen gibt (ADR-018).
+        provider: Anbieter (:data:`PRESETS`). Standard ist Gemini, weil es dort
+            eine kostenlose Stufe mit Werkzeugen und genug Tokens gibt (ADR-018).
         model: Modell-ID beim Anbieter; leer = Standardmodell des Anbieters.
         base_url: Andere Adresse der OpenAI-kompatiblen Schnittstelle (z. B.
             Ollama auf einem anderen Rechner); leer = Adresse des Anbieters.
@@ -188,7 +189,7 @@ class AgentSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    provider: ProviderName = "groq"
+    provider: ProviderName = "gemini"
     model: str = ""
     base_url: str = ""
     api_key_env: str = ""

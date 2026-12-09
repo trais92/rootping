@@ -1,14 +1,14 @@
 """Anbieter von Sprachmodellen für den Agenten (ADR-018).
 
 Welcher Anbieter benutzt wird, steht in ``[agent] provider`` (oder
-``--provider``). Standard ist Groq (kostenlos). Zur Auswahl:
+``--provider``). Standard ist Gemini (kostenlos). Zur Auswahl:
 
 =============  ===========================================  =====================
 Anbieter       Schnittstelle                                Schlüssel
 =============  ===========================================  =====================
-``groq``       OpenAI-kompatibel (``openai_compat.py``)      ``GROQ_API_KEY``
+``gemini``     OpenAI-kompatibel (``openai_compat.py``)      ``GEMINI_API_KEY``
 ``mistral``    OpenAI-kompatibel                             ``MISTRAL_API_KEY``
-``gemini``     OpenAI-kompatibel                             ``GEMINI_API_KEY``
+``groq``       OpenAI-kompatibel                             ``GROQ_API_KEY``
 ``openrouter`` OpenAI-kompatibel                             ``OPENROUTER_API_KEY``
 ``ollama``     OpenAI-kompatibel, lokal                      keiner
 ``anthropic``  Messages API über das SDK (``claude.py``)     ``ANTHROPIC_API_KEY``

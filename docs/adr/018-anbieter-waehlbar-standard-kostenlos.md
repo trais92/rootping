@@ -26,7 +26,7 @@ Alle außer Claude bieten dieselbe Schnittstelle „Chat Completions“ an (Open
 1. Der Agent spricht über eine kleine Schnittstelle (`agent/providers/base.py`: `Provider.start` → `Chat.send` / `Chat.add_results`) mit dem Anbieter. Die Schleife kennt keinen Anbieter mehr.
 2. Zwei Umsetzungen: **Claude** über das SDK `anthropic` (unverändert wie in ADR-008 und ADR-017) und **OpenAI-kompatibel** über die Standardbibliothek (`urllib.request`), ohne zusätzliche Abhängigkeit.
 3. Auswahl in `[agent] provider` bzw. `--provider`: `groq`, `mistral`, `gemini`, `openrouter`, `ollama`, `anthropic`. Adresse, Umgebungsvariable des Schlüssels und Standardmodell stehen als Tabelle im Code (`PRESETS`), überschreibbar mit `base_url`, `api_key_env`, `model`.
-4. **Standard ist Groq:** kostenlos ohne Karte und ohne Handynummer, Werkzeuge, keine Nutzung zum Training, offizielle und aktuelle Limit-Angaben. Gemini wäre als Modell vermutlich stärker, aber die Gratis-Limits wurden 2026 mehrfach gekürzt und waren nicht aktuell offiziell belegbar.
+4. **Standard ist Gemini** (Flash-Modelle): kostenlos ohne Karte und ohne Handynummer, Werkzeuge, in der EU keine Nutzung zum Training. Zuerst war Groq Standard (offizielle, aktuelle Limits). Der erste echte Lauf am 09.12.2026 zeigte aber: Groq erlaubt gratis nur 8.000 Tokens pro Minute, und schon eine einzelne Anfrage des Agenten (System-Prompt, Werkzeuge, Verlauf, Antwortlänge) ist mit 8.200 bis 11.000 Tokens größer. Groq bleibt für kurze Diagnosen wählbar. Die Gratis-Limits von Gemini wurden 2026 gekürzt und sind je Projekt im AI Studio zu sehen.
 5. Gratis-Stufen werden robust behandelt: Warten und Wiederholen bei HTTP 429/503 (mit `Retry-After`), Obergrenzen für `max_rows` und `max_tokens` bei Groq (8.000 Tokens pro Minute), Fortsetzen von `lab agent` am nächsten Tag.
 6. Die Auswertung bleibt mit Claude (Opus, Sonnet, Haiku 5.5) geplant, wenn Guthaben vorhanden ist; zusätzlich kann jeder Anbieter mitlaufen. Jede Diagnose speichert `details.provider`.
 
@@ -34,7 +34,7 @@ Alle außer Claude bieten dieselbe Schnittstelle „Chat Completions“ an (Open
 
 - **Nur Claude (bisher):** beste Werkzeugnutzung und Prompt-Caching, aber ohne Guthaben gar keine KI-Diagnose.
 - **Mistral als Standard:** großzügigere Limits, aber Handynummer nötig und Training mit den Eingaben als Bedingung. Als Option wählbar.
-- **Gemini als Standard:** starkes Modell, Gratis-Stufe aber 2026 mehrfach eingeschränkt.
+- **Groq als Standard (zuerst gewählt):** offizielle Limits, keine Handynummer, aber 8.000 Tokens pro Minute reichen für den Agenten nicht.
 - **Ollama als Standard:** völlig gratis und privat, braucht aber Installation, viel Speicher und liefert mit kleinen Modellen schwächere Diagnosen.
 - **SDK `openai` oder ein Framework wie LiteLLM:** bequemer, aber eine große zusätzliche Abhängigkeit für eine einzige Anfrageart. Chat Completions mit der Standardbibliothek sind rund 100 Zeilen.
 

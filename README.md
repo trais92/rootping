@@ -22,10 +22,10 @@ uv run rootping web     # Weboberfläche im Browser: Verlauf, Störungen, Diagno
 uv run rootping lab demo   # Störungslabor simuliert: 14 Szenarien in Sekunden, auch unter Windows
 ```
 
-KI-Diagnose, standardmäßig kostenlos über Groq (Schlüssel von [console.groq.com/keys](https://console.groq.com/keys); andere Anbieter wie Mistral, Gemini, Ollama oder Claude: [docs/agent.md](docs/agent.md#anbieter)):
+KI-Diagnose, standardmäßig kostenlos über Google Gemini (Schlüssel von [aistudio.google.com/apikey](https://aistudio.google.com/apikey); andere Anbieter wie Mistral, Groq, Ollama oder Claude: [docs/agent.md](docs/agent.md#anbieter)):
 
 ```bash
-export GROQ_API_KEY=gsk_…            # Windows: $env:GROQ_API_KEY = "gsk_…"
+export GEMINI_API_KEY=…              # Windows: $env:GEMINI_API_KEY = "…"
 uv run rootping diagnose 7 --agent   # Störung 7 vom Agenten diagnostizieren lassen
 uv run rootping lab agent            # Agent über alle Demo-Läufe, danach: uv run rootping lab summary
 ```

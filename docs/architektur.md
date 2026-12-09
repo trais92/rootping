@@ -34,7 +34,7 @@ flowchart LR
   tools --> storage
   cli -. diagnose --agent .-> agent["agent/<br>Claude-Agent"]
   agent --> tools
-  agent --> prov["agent/providers/<br>Groq · Mistral · Claude …"]
+  agent --> prov["agent/providers/<br>Gemini · Mistral · Claude …"]
   prov -. HTTPS .-> llm(("Sprachmodell"))
 ```
 
@@ -100,7 +100,7 @@ flowchart LR
 
 ### Agent (seit Sprint 5 gebaut)
 
-`rootping diagnose ID --agent` und `rootping lab agent` rufen `agent/loop.py`: eine eigene Schleife, die über `agent/providers/` mit dem gewählten Sprachmodell spricht (Standard Groq, kostenlos), die Werkzeuge aus `agent/toolbox.py` (eine dünne Hülle um `tools/`) aufruft und am Ende eine geprüfte Diagnose zurückgibt. Ablauf, Prompt, Anbieter, Kosten: [agent.md](agent.md), Entscheidungen: [ADR-008](adr/008-agent-mit-messages-api.md), [ADR-017](adr/017-agent-erste-nachricht-und-antwort.md), [ADR-018](adr/018-anbieter-waehlbar-standard-kostenlos.md).
+`rootping diagnose ID --agent` und `rootping lab agent` rufen `agent/loop.py`: eine eigene Schleife, die über `agent/providers/` mit dem gewählten Sprachmodell spricht (Standard Gemini, kostenlos), die Werkzeuge aus `agent/toolbox.py` (eine dünne Hülle um `tools/`) aufruft und am Ende eine geprüfte Diagnose zurückgibt. Ablauf, Prompt, Anbieter, Kosten: [agent.md](agent.md), Entscheidungen: [ADR-008](adr/008-agent-mit-messages-api.md), [ADR-017](adr/017-agent-erste-nachricht-und-antwort.md), [ADR-018](adr/018-anbieter-waehlbar-standard-kostenlos.md).
 
 ### Weboberfläche (seit Sprint 3 gebaut)
 
