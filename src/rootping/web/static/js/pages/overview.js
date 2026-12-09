@@ -53,6 +53,66 @@ export function diagnosisCells(incident, sources) {
   });
 }
 
+/** Ebenen der Übersicht, von unten nach oben (wie die Regel-Diagnose prüft). */
+const HERO_LEVELS = [
+  { probe: "ping_gateway", name: "Router", hint: "your home network" },
+  { probe: "ping_internet", name: "Internet", hint: "your provider and beyond" },
+  { probe: "dns_lookup", name: "DNS", hint: "name resolution" },
+];
+
+/**
+ * Großer Kopf der Übersicht: Gesamturteil auf einen Blick und die Kette
+ * Router → Internet → DNS mit dem Zustand der jeweils letzten Runde.
+ * Das Urteil folgt nur aus Daten, die die Seite ohnehin hat:
+ * offene Störung > auffällige letzte Runde > veraltete Messung > alles gut.
+ */
+function hero(data, open, stale) {
+  const anomalous = data.streams.filter((s) => s.latest.assessment === "anomalous").length;
+  let kind = "ok";
+  let symbol = "✓";
+  let headline = "Your connection looks good";
+  let sub = `All ${data.streams.length} streams clean · last round ${ago(data.last_ts)}`;
+  if (open.length) {
+    kind = "bad";
+    symbol = "▲";
+    headline = `Incident ongoing for ${duration(open[0].duration_s)}`;
+    sub = triggerText(open[0].trigger);
+  } else if (anomalous) {
+    kind = "warn";
+    symbol = "▲";
+    headline = "Something is off right now";
+    sub = `${anomalous} of ${data.streams.length} streams anomalous in the latest round`;
+  } else if (stale) {
+    kind = "neutral";
+    symbol = "?";
+    headline = "No current measurements";
+    sub = `Last round ${ago(data.last_ts)}`;
+  }
+
+  const levels = HERO_LEVELS.map((level) => {
+    const list = data.streams.filter((s) => s.probe === level.probe);
+    const worst = list.find((s) => s.latest.assessment === "anomalous")
+      ?? list.find((s) => s.latest.assessment !== "clean") ?? list[0];
+    const values = list.map((s) => s.latest.latency_ms).filter((v) => v !== null && v !== undefined);
+    const avg = values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+    return h("div.hero-level", { title: `${level.name}: ${level.hint}` },
+      worst ? assessmentBadge(worst.latest.assessment) : assessmentBadge("unknown"),
+      h("div", null,
+        h("div.hero-level-name", null, level.name),
+        h("div.hero-level-value", null, list.length ? ms(avg) : "not measured")));
+  });
+
+  return h(`section.hero.${kind}`, null,
+    h("div.hero-main", null,
+      h("div.hero-symbol", { "aria-hidden": "true" }, symbol),
+      h("div", null,
+        h("div.hero-headline", null, headline),
+        h("div.hero-sub", null, sub,
+          open.length ? [" · ", h("a", { href: link(`incident/${open[0].id}`) }, "Details →")] : null))),
+    h("div.hero-chain", null,
+      levels.flatMap((el, i) => (i ? [h("span.hero-arrow", { "aria-hidden": "true" }, "→"), el] : [el]))));
+}
+
 export async function render() {
   const [data, last] = await Promise.all([
     api.overview(60),
@@ -61,22 +121,23 @@ export async function render() {
   const root = h("div");
   root.append(h("div.page-head", null,
     h("div", null, h("h1", null, "Overview"),
-      h("p.lead", null, "Current state of the network, rated with the thresholds from the configuration. All times are local.")),
+      h("p.lead", null, "Is the network fine right now, and if not, where is the problem? All times are local.")),
   ));
 
   if (!data.last_ts) {
-    root.append(h("div.banner.info", null, "No measurements stored yet. Start 'rootping run' first."));
+    root.append(h("div.banner.info", null, "No measurements stored yet. Start measuring with 'rootping start' (or 'rootping run')."));
     return root;
   }
 
   const open = data.recent_incidents.filter((i) => i.is_open);
-  for (const inc of open) {
+  const stale = (Date.now() - Date.parse(data.last_ts)) / 1000 > 120;
+  root.append(hero(data, open, stale));
+  for (const inc of open.slice(1)) {
     root.append(h("div.banner.bad", null,
       h("strong", null, `Incident #${inc.id} ongoing for ${duration(inc.duration_s)}`),
       h("span", null, triggerText(inc.trigger)),
       h("a", { href: link(`incident/${inc.id}`) }, "Details →")));
   }
-  const stale = (Date.now() - Date.parse(data.last_ts)) / 1000 > 120;
   if (stale) {
     root.append(h("div.banner.warn", null,
       `Last round ${ago(data.last_ts)}. Is the service ('rootping run') running?`));
