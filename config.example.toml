@@ -101,3 +101,43 @@ host             = "127.0.0.1"  # nur dieser Rechner; "0.0.0.0" macht die Messda
 port             = 8765
 refresh_seconds  = 10           # so oft lädt die Oberfläche neue Daten (0 = nie automatisch)
 max_points       = 600          # höchstens so viele Punkte pro Linie im Verlauf
+
+# KI-Agent ("rootping diagnose --agent", "rootping lab agent", docs/agent.md).
+# Braucht einen API-Schlüssel in der Umgebungsvariable ANTHROPIC_API_KEY.
+[agent]
+# Anbieter: gemini (Standard, kostenlos), mistral, groq, openrouter, ollama (lokal),
+# anthropic (Claude, kostenpflichtig). Schlüssel kommt aus einer Umgebungsvariable,
+# z. B. GEMINI_API_KEY; Übersicht in docs/agent.md, Abschnitt „Anbieter“.
+provider         = "gemini"
+model            = ""                 # leer = Standardmodell des Anbieters
+base_url         = ""                 # leer = Adresse des Anbieters (z. B. Ollama auf anderem Rechner)
+api_key_env      = ""                 # leer = Umgebungsvariable des Anbieters
+response_format  = "json_schema"      # json_schema, json_object oder none (OpenAI-kompatible Anbieter)
+effort           = "high"             # Gründlichkeit: low, medium, high, xhigh, max
+max_tool_calls   = 12                 # höchstens so viele Werkzeugaufrufe pro Diagnose
+max_tokens       = 16000              # höchstens so viele Ausgabe-Tokens pro Anfrage
+timeout_seconds  = 300                # Wartezeit pro Anfrage an die API
+max_rows         = 100                # höchstens so viele Messrunden pro Werkzeugaufruf
+daily_budget_usd = 2.0                # höchstens so viele US-Dollar pro Tag (0 = kein Limit)
+eval_budget_usd  = 5.0                # höchstens so viele US-Dollar pro Laborauswertung (0 = kein Limit)
+
+# Preise in US-Dollar pro Million Tokens (Anthropic, Stand 08.12.2026). Für ein
+# Modell ohne Eintrag (z. B. Gratis-Stufen) werden keine Kosten berechnet und die
+# Budgets greifen nicht.
+[agent.prices.claude-opus-5-5]
+input       = 4.0
+output      = 20.0
+cache_write = 5.0    # Eingabe, die in den Prompt-Cache geschrieben wird (5 Minuten)
+cache_read  = 0.2    # Eingabe aus dem Prompt-Cache
+
+[agent.prices.claude-sonnet-5-5]
+input       = 2.0
+output      = 10.0
+cache_write = 2.5
+cache_read  = 0.1
+
+[agent.prices.claude-haiku-5-5]
+input       = 0.1
+output      = 0.5
+cache_write = 0.125
+cache_read  = 0.01

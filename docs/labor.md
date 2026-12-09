@@ -123,7 +123,7 @@ uv run rootping lab demo dns_aus 5    # einzelne Szenarien
 
 Die Demo rechnet dasselbe Labornetz und dieselben Szenarien auf Ebene einzelner Pakete nach (`lab/sim.py`): Jedes Echo und jede DNS-Abfrage nimmt Verzögerung, Schwankung und Verlust aller Abschnitte auf seinem Weg mit. Die netem-Parameter der Szenarien werden dafür gelesen, nicht nachprogrammiert; kennt die Simulation einen Parameter nicht, bricht sie mit einer Meldung ab.
 
-**Echt** ist danach alles, was RootPing tut: Ping-Runden zusammenfassen, speichern, erkennen, Regel-Diagnose (und ab Sprint 5 der Agent). **Simuliert** ist nur das Netz. Jeder Lauf ist eine Datenbank wie im echten Labor, mit `params.mode = "simulation"`, im Ordner `~/rootping-lab/demo`. Für die Auswertung zählen nur echte Laborläufe; die Demo zeigt, wie das Labor arbeitet, und dient beim Entwickeln.
+**Echt** ist danach alles, was RootPing tut: Ping-Runden zusammenfassen, speichern, erkennen, Regel-Diagnose und, mit `rootping lab agent`, der KI-Agent. **Simuliert** ist nur das Netz. Jeder Lauf ist eine Datenbank wie im echten Labor, mit `params.mode = "simulation"`, im Ordner `~/rootping-lab/demo`. Für die Auswertung zählen nur echte Laborläufe; die Demo zeigt, wie das Labor arbeitet, und dient beim Entwickeln.
 
 ## Mit Docker (Windows, macOS)
 
@@ -148,12 +148,13 @@ Die Datenbanken landen im Ordner `rootping-lab` neben dem Repository und lassen 
 | `rootping lab check` | prüft in etwa 30 Sekunden Aufbau, Pings, DNS, netem und den Filter für Szenario 11 |
 | `rootping lab run provider_verlust` | ein Lauf (Name oder Nummer, mehrere möglich) |
 | `rootping lab run all --repeat 3` | alle Szenarien je dreimal ([auswertung.md](auswertung.md): etwa 5,5 Stunden) |
-| `rootping lab summary [ordner]` | Vorschau pro Lauf: erwartet, Regeln, Treffer, Zeit bis zur Erkennung, Fehlalarme |
+| `rootping lab agent [ordner]` | KI-Agent diagnostiziert jede Störung der Läufe (Schlüssel des Anbieters nötig, Standard Gemini kostenlos, [agent.md](agent.md#anbieter)); Optionen `--provider`, `--model` (mehrfach), `--repeat`, `--budget` |
+| `rootping lab summary [ordner]` | Vorschau pro Lauf: erwartet, Regeln, Treffer, Zeit bis zur Erkennung, Fehlalarme, dazu die Schichten des Agenten, falls vorhanden |
 | `rootping lab report [ordner] -o bericht.md` | Bericht über alle Läufe als Markdown: Tabelle pro Szenario und Konfusionsmatrix der Regeln |
 
 Optionen von `run`: `--repeat`, `--out`, `--before`, `--during`, `--after` (Sekunden je Phase, Standard 120/180/120) und `--long` (Störungsphase von `normal`, Standard 900). Für schnelle Versuche reichen kürzere Phasen, aber mindestens etwa 150 s Störung: DNS wird nur alle 30 s gemessen, und eine Störung braucht 3 auffällige Runden hintereinander oder 4 in 2 Minuten ([erkennung.md](erkennung.md)).
 
-`summary` und `report` sind eine **Vorschau** der Regel-Baseline. `report` fasst mehrere Läufe pro Szenario zusammen (Treffer, Antworten der Regeln, Median der Erkennungszeit, Fehlalarme) und zeigt die Konfusionsmatrix; er nennt Art (`netem` oder `simulation`) und Programmstand und warnt, wenn ein Ordner beides mischt. Für beide gilt: Treffer heißt, die Regel-Diagnose der ersten Störung in der Störungsphase (bis 60 s danach) nennt die erwartete Schicht; bei erwarteter `keine_stoerung` darf keine Störung entstehen. Die verbindliche Bewertung mit Agent, Konfusionsmatrix und allen Kennzahlen folgt in Sprint 6 nach [auswertung.md](auswertung.md).
+`summary` und `report` sind eine **Vorschau**. `report` fasst mehrere Läufe pro Szenario zusammen (Treffer, Antworten der Regeln, Median der Erkennungszeit, Fehlalarme) und zeigt die Konfusionsmatrix der Regeln; er nennt Art (`netem` oder `simulation`) und Programmstand und warnt, wenn ein Ordner beides mischt. Für beide gilt: Treffer heißt, die Regel-Diagnose der ersten Störung in der Störungsphase (bis 60 s danach) nennt die erwartete Schicht; bei erwarteter `keine_stoerung` darf keine Störung entstehen. In `summary` gilt dasselbe für den Agenten mit seiner Diagnose derselben Störung; am Ende steht je Modell „Treffer des Agenten“ (Diagnosen, getrennt davon Läufe ohne Störung und Störungen, die noch keine Diagnose haben). Die verbindliche Bewertung mit Agent, Konfusionsmatrix und allen Kennzahlen folgt in Sprint 6 nach [auswertung.md](auswertung.md).
 
 ## Wichtig für die Auswertung
 

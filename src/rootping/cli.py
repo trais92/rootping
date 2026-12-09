@@ -11,11 +11,14 @@ Befehle:
   nachspielen, z. B. um neue Schwellen auszuprobieren (nur lesend, speichert nichts).
 - ``rootping web``: lokale Weboberfläche mit Verlauf, Störungen und Diagnosen
   starten (nur lesend, ``docs/weboberflaeche.md``).
+- ``rootping diagnose <störung>``: Diagnosen einer Störung zeigen; mit
+  ``--agent`` diagnostiziert der KI-Agent sie und speichert das Ergebnis
+  (``docs/agent.md``).
 - ``rootping lab …``: Störungslabor mit netem (nur Linux/WSL2), Befehle in
   ``rootping/lab/cli.py`` (``docs/labor.md``).
 
 Die CLI enthält keine Logik, sie ruft nur ``config``, ``service``, ``platform``,
-``analysis`` und ``web`` auf. Ausgaben an den Menschen gehen über ``typer.echo``.
+``analysis``, ``agent`` und ``web`` auf. Ausgaben an den Menschen gehen über ``typer.echo``.
 """
 
 import asyncio
@@ -313,6 +316,97 @@ def web(
         typer.echo("Beendet.")
     finally:
         server.server_close()
+
+
+DatabaseOption = Annotated[
+    Path | None,
+    typer.Option(
+        "--database", "--db", help="Andere Datenbank als in der Konfiguration, z. B. ein Laborlauf."
+    ),
+]
+
+
+@app.command()
+def diagnose(
+    incident: Annotated[int, typer.Argument(help="Nummer der Störung (siehe 'status' oder Web).")],
+    agent: Annotated[
+        bool, typer.Option("--agent", help="Den KI-Agenten diagnostizieren lassen.")
+    ] = False,
+    provider: Annotated[
+        str | None,
+        typer.Option(help="Anderer Anbieter als [agent] provider: gemini, mistral, groq, …"),
+    ] = None,
+    model: Annotated[str | None, typer.Option(help="Anderes Modell als [agent] model.")] = None,
+    live: Annotated[
+        bool,
+        typer.Option("--live/--no-live", help="Darf der Agent jetzt nachmessen (Ping, DNS)?"),
+    ] = True,
+    database: DatabaseOption = None,
+    config: ConfigOption = None,
+) -> None:
+    """Zeigt die Diagnosen einer Störung; mit --agent diagnostiziert der KI-Agent sie.
+
+    Der Agent liest die gespeicherten Messungen mit denselben Werkzeugen wie die
+    Weboberfläche, kann (mit --live) Router, Internet-Ziele und DNS jetzt
+    nachmessen und speichert seine Diagnose neben der Regel-Diagnose. Braucht
+    einen Schlüssel des Anbieters (Standard: Gemini, kostenlos), siehe docs/agent.md.
+    """
+    settings = _load(config)
+    if database is not None:
+        settings = settings.model_copy(update={"database": database})
+    path = settings.database_path()
+    if agent:
+        _run_agent(settings, path, incident, provider=provider, model=model, live=live)
+    with _open_read_only(settings) as storage:
+        diagnoses = storage.diagnoses(incident) if storage.has_incident_tables() else []
+        found = storage.incident(incident) if storage.has_incident_tables() else None
+        if found is None:
+            typer.echo(f"Störung #{incident} gibt es in {path} nicht.", err=True)
+            raise typer.Exit(code=1)
+        typer.echo(report.incident_line(found, utc_now()))
+    if not diagnoses:
+        typer.echo("Noch keine Diagnose.")
+    for d in diagnoses if not agent else diagnoses[-1:]:
+        typer.echo("")
+        for line in report.diagnosis_report(d):
+            typer.echo(line)
+
+
+def _run_agent(
+    settings: Settings,
+    path: Path,
+    incident: int,
+    *,
+    provider: str | None,
+    model: str | None,
+    live: bool,
+) -> None:
+    """Lässt den Agenten diagnostizieren und speichert; beendet bei Fehlern mit Meldung."""
+    # Erst hier importiert: Die übrigen Befehle brauchen den Agenten nicht.
+    from rootping.agent import providers
+    from rootping.agent.loop import AgentError
+    from rootping.agent.runs import diagnose_and_save
+
+    if not path.is_file():
+        typer.echo(f"Keine Datenbank unter {path}.", err=True)
+        raise typer.Exit(code=1)
+    setup_logging("diagnose")
+    try:
+        agent = providers.select(settings.agent, provider, model)
+        settings = settings.model_copy(update={"agent": agent})
+        typer.echo(
+            f"Agent diagnostiziert Störung #{incident} mit {agent.preset.label}, "
+            f"Modell {agent.resolved_model()} …"
+        )
+        chosen = providers.create_provider(agent)
+        probes = build_probes(settings) if live else []
+        diagnose_and_save(path, settings, incident, chosen, probes=probes)
+    except providers.ProviderError as err:
+        typer.echo(f"Diagnose nicht möglich: {err}", err=True)
+        raise typer.Exit(code=1) from err
+    except AgentError as err:
+        typer.echo(f"Diagnose fehlgeschlagen: {err}", err=True)
+        raise typer.Exit(code=1) from err
 
 
 @app.callback()
