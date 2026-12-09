@@ -53,7 +53,7 @@ export async function render() {
     h("h1", null, "Incidents"),
     h("p.lead", null,
       "An incident starts when a stream is persistently or frequently anomalous and ends when all involved streams are clean again. ",
-      "Every incident gets a diagnosis from the rules; AI agent diagnoses appear in the same list as soon as they exist."))));
+      "Every incident gets a diagnosis from the rules; AI agent diagnoses (\"rootping diagnose ID --agent\") appear in the same list."))));
 
   root.append(h("div.filters", null,
     h("label", null, "Status", select("status", status, [["", "all"], ["open", "ongoing"], ["closed", "ended"]])),

@@ -16,7 +16,7 @@ Ein ADR hält **eine** wichtige Entscheidung fest: Was war die Ausgangslage, was
 | [005](005-traceroute-auf-anfrage.md) | Traceroute nur auf Anfrage | angenommen |
 | [006](006-ping-ueber-betriebssystem-schnittstellen.md) | Ping über die Schnittstellen des Betriebssystems, mit festem Takt | angenommen (ersetzt 004) |
 | [007](007-werkzeugkette.md) | Werkzeugkette (Python, uv, ruff, Pyright, prek) | angenommen |
-| [008](008-agent-mit-messages-api.md) | Claude-Agent über die Messages API mit eigener Schleife | angenommen |
+| [008](008-agent-mit-messages-api.md) | Claude-Agent über die Messages API mit eigener Schleife | angenommen, geändert durch 018 |
 | [009](009-mcp-sdk-2.md) | MCP-Server mit dem offiziellen SDK 2.x, nur stdio, nur lesend | angenommen |
 | [010](010-konfiguration-pydantic-settings.md) | Konfiguration in TOML, geprüft mit pydantic-settings | angenommen |
 | [011](011-ping-ziele-adressen-namen-nur-auf-wunsch.md) | Ping- und DNS-Ziele sind IPv4-Adressen; Namen nur auf Wunsch | angenommen |
@@ -25,5 +25,7 @@ Ein ADR hält **eine** wichtige Entscheidung fest: Was war die Ausgangslage, was
 | [014](014-agent-werkzeuge-nur-lesend-in-der-auswertung.md) | Gemeinsames Modul `tools/`, in der Auswertung nur lesende Werkzeuge | angenommen |
 | [015](015-weboberflaeche-standardbibliothek-und-uplot.md) | Weboberfläche mit dem HTTP-Server der Standardbibliothek, statischen Seiten und uPlot | angenommen |
 | [016](016-labor-mit-linux-namespaces.md) | Störungslabor mit Linux-Netzwerk-Namespaces statt Docker, Demo für alle | angenommen |
+| [017](017-agent-erste-nachricht-und-antwort.md) | Agent bekommt die Störung in der ersten Nachricht und antwortet strukturiert | vorgeschlagen |
+| [018](018-anbieter-waehlbar-standard-kostenlos.md) | Anbieter des Sprachmodells wählbar, Standard kostenlos (Gemini) | vorgeschlagen |
 
 Vorlage für neue ADRs: [000-vorlage.md](000-vorlage.md)

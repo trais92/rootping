@@ -36,7 +36,7 @@ class Source(StrEnum):
     RULES = "rules"
     """Die Regel-Baseline (``rootping.analysis.rules``)."""
     AGENT = "agent"
-    """Der Claude-Agent (ab Sprint 5)."""
+    """Der Claude-Agent (``rootping.agent``)."""
 
 
 class EndReason(StrEnum):
@@ -175,6 +175,8 @@ class Diagnosis:
         tokens_in: Nur Agent: Eingabe-Tokens.
         tokens_out: Nur Agent: Ausgabe-Tokens.
         cost_usd: Nur Agent: Kosten.
+        details: Nur Agent: wie die Diagnose entstand (Werkzeugaufrufe, Tokens
+            nach Art, Gründlichkeit, SDK-Version; ``docs/agent.md``).
         id: Laufende Nummer in der Datenbank (``None`` vor dem Speichern).
     """
 
@@ -192,6 +194,7 @@ class Diagnosis:
     tokens_in: int | None = None
     tokens_out: int | None = None
     cost_usd: float | None = None
+    details: dict[str, Any] = field(default_factory=dict[str, Any])
     id: int | None = None
 
 

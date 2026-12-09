@@ -74,6 +74,28 @@ Erklärung: [weboberflaeche.md](weboberflaeche.md). Änderungen gelten nach eine
 | `web.refresh_seconds` | 10 | so oft lädt die Oberfläche neue Daten (0 = nie automatisch, höchstens 3600) |
 | `web.max_points` | 600 | höchstens so viele Punkte pro Linie im Verlauf (50 bis 5000) |
 
+### KI-Agent (seit Sprint 5)
+
+Erklärung: [agent.md](agent.md). Der Schlüssel des Anbieters kommt **nicht** aus dieser Datei, sondern aus einer Umgebungsvariable (z. B. `GEMINI_API_KEY`; Übersicht in [agent.md](agent.md#anbieter)).
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `agent.provider` | `"gemini"` | Anbieter: `gemini` (kostenlos), `mistral`, `groq`, `openrouter`, `ollama`, `anthropic`; einmalig auch per `--provider` ([ADR-018](adr/018-anbieter-waehlbar-standard-kostenlos.md)) |
+| `agent.model` | `""` | Modell beim Anbieter; leer = Standardmodell des Anbieters; einmalig auch per `--model` |
+| `agent.base_url` | `""` | andere Adresse der OpenAI-kompatiblen Schnittstelle, z. B. `"http://pc:11434/v1"` für Ollama auf einem anderen Rechner |
+| `agent.api_key_env` | `""` | andere Umgebungsvariable für den Schlüssel |
+| `agent.response_format` | `"json_schema"` | wie OpenAI-kompatible Anbieter um JSON gebeten werden: `json_schema`, `json_object` oder `none` (für Modelle, die kein Schema können) |
+| `agent.effort` | `"high"` | Gründlichkeit: `low`, `medium`, `high`, `xhigh`, `max` (mehr = gründlicher, langsamer bzw. teurer); OpenAI-kompatible Dienste kennen höchstens `high` |
+| `agent.max_tool_calls` | 12 | höchstens so viele Werkzeugaufrufe pro Diagnose (0 bis 50); danach muss der Agent antworten |
+| `agent.max_tokens` | 16000 | höchstens so viele Ausgabe-Tokens pro Anfrage (bei Groq höchstens 2048) |
+| `agent.timeout_seconds` | 300 | Wartezeit pro Anfrage an die API |
+| `agent.max_rows` | 100 | höchstens so viele Messrunden pro Werkzeugaufruf (hält Antworten und Kosten klein; bei Gemini, Mistral, OpenRouter höchstens 30, bei Groq 15) |
+| `agent.daily_budget_usd` | 2.0 | höchstens so viele US-Dollar pro Tag für `rootping diagnose --agent` (0 = kein Limit) |
+| `agent.eval_budget_usd` | 5.0 | höchstens so viele US-Dollar pro `rootping lab agent` (0 = kein Limit; einmalig per `--budget`) |
+| `agent.prices.<modell>.*` | Claude Opus, Sonnet, Haiku 5.5 | US-Dollar pro Million Tokens: `input`, `output`, `cache_write`, `cache_read`. Ohne Eintrag keine Kostenrechnung, dann greifen die Budgets nicht |
+
+Preise ändern sich; aktuelle Werte stehen auf der Preisseite von Anthropic. Ein geänderter Preis gilt nur für neue Diagnosen, gespeicherte Kosten bleiben.
+
 ## Eine Einstellung hinzufügen
 
 1. Feld im passenden Modell ergänzen (z. B. `PingSettings` in `probes/ping.py`), mit Standardwert, Prüfung (`Field(gt=0)` …) und Beschreibung im Docstring.
