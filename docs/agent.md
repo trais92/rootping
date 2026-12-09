@@ -11,7 +11,8 @@ Das Sprachmodell dahinter ist wählbar. Standard ist ein **kostenloser** Anbiete
 | `provider` | Kosten | Schlüssel (Umgebungsvariable) | Standardmodell | Bemerkung |
 |---|---|---|---|---|
 | `gemini` (**Standard**) | gratis für Flash-Modelle, ohne Karte | `GEMINI_API_KEY`, von [aistudio.google.com](https://aistudio.google.com/apikey) | `gemini-3.8-flash` | Limits je Projekt (im AI Studio); in der EU kein Training, sonst schon |
-| `mistral` | gratis (Stufe „Experiment“), ohne Karte, mit Handynummer | `MISTRAL_API_KEY`, von [console.mistral.ai](https://console.mistral.ai/api-keys) | `mistral-small-latest` | großzügigere Limits; **Anfragen dürfen zum Training genutzt werden** |
+| `mistral` | kostenpflichtig (Guthaben oder Abo); der kostenlose Modus enthält seit Ende 2026 keine API mehr (HTTP 402) | `MISTRAL_API_KEY`, von [console.mistral.ai](https://console.mistral.ai/api-keys) | `mistral-small-latest` | |
+| `deepseek` | kostenpflichtig, sehr günstig (Guthaben aufladen; eine Diagnose ≈ 1 Cent) | `DEEPSEEK_API_KEY`, von [platform.deepseek.com](https://platform.deepseek.com/api_keys) | `deepseek-flash` | Werkzeugaufrufe ja; Preise nachts (UTC) günstiger |
 | `groq` | gratis, ohne Karte | `GROQ_API_KEY`, von [console.groq.com/keys](https://console.groq.com/keys) | `openai/gpt-oss-120b` | Gratis: 30 Anfragen/min, 1.000/Tag, aber nur **8.000 Tokens pro Minute** (eine Anfrage samt Antwortlänge darf nicht größer sein) und 200.000/Tag; reicht nur für kurze Diagnosen mit wenigen Werkzeugaufrufen. Keine Nutzung zum Training |
 | `openrouter` | gratis für Modelle mit `:free` | `OPENROUTER_API_KEY`, von [openrouter.ai/keys](https://openrouter.ai/keys) | – (`model` setzen) | 50 Anfragen/Tag ohne Guthaben; Training je nach Modell |
 | `ollama` | gratis, lokal | keiner | – (`model` setzen) | läuft auf dem eigenen Rechner, nichts verlässt ihn; braucht einen kräftigen PC, kleine Modelle diagnostizieren schwächer |

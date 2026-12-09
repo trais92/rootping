@@ -367,6 +367,8 @@ def _status_text(label: str, response: HttpResponse) -> str:
     match response.status:
         case 401 | 403:
             hint = "Schlüssel prüfen"
+        case 402:
+            hint = "kein Guthaben oder Tarif ohne API-Zugang beim Anbieter"
         case 404:
             hint = "Modellname oder base_url prüfen"
         case 429:

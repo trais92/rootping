@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 """Gründlichkeit des Modells (``output_config.effort`` bei Claude, ``reasoning_effort`` sonst)."""
 
-ProviderName = Literal["gemini", "mistral", "groq", "openrouter", "ollama", "anthropic"]
+ProviderName = Literal["gemini", "mistral", "groq", "deepseek", "openrouter", "ollama", "anthropic"]
 """Anbieter, die RootPing kennt (ADR-018)."""
 
 ResponseFormat = Literal["json_schema", "json_object", "none"]
@@ -60,7 +60,9 @@ PRESETS: dict[str, ProviderPreset] = {
         model="mistral-small-latest",
         effort=False,
         key_url="https://console.mistral.ai/api-keys",
-        free=True,
+        # Seit Ende 2026 enthält der kostenlose Modus keine API mehr (HTTP 402,
+        # docs.mistral.ai, "Usage and limits"); API nur mit Guthaben oder Abo.
+        free=False,
         max_rows=30,  # Gratis-Kontingente zählen Tokens; kleinere Werkzeug-Antworten
     ),
     "gemini": ProviderPreset(
@@ -87,6 +89,18 @@ PRESETS: dict[str, ProviderPreset] = {
         max_tokens=2048,
         # Groq: "json mode cannot be combined with tool/function calling" (HTTP 400).
         json_with_tools=False,
+    ),
+    "deepseek": ProviderPreset(
+        label="DeepSeek",
+        base_url="https://api.deepseek.com",
+        api_key_env="DEEPSEEK_API_KEY",
+        model="deepseek-flash",
+        effort=False,
+        key_url="https://platform.deepseek.com/api_keys",
+        # Kein Gratis-Kontingent, aber sehr günstig (Guthaben aufladen): eine
+        # Diagnose mit rund 60 000 Tokens kostet etwa einen Cent (Stand 12/2026).
+        free=False,
+        max_rows=30,
     ),
     "openrouter": ProviderPreset(
         label="OpenRouter",
