@@ -31,7 +31,7 @@ from rootping import __version__
 from rootping.analysis.model import LabRun
 from rootping.config import Settings
 from rootping.lab import topology as topo
-from rootping.lab.runner import Phases
+from rootping.lab.runner import Phases, git_version
 from rootping.lab.scenarios import Action, Fault, Scenario
 from rootping.platform import NetworkContext
 from rootping.probes.base import ProbeResult
@@ -281,6 +281,7 @@ def run_demo(
                     "phases": {"before_s": phases.before_s, "during_s": simulator.during_s,
                                "after_s": phases.after_s},
                     "rootping": __version__,
+                    "git": git_version(),
                 },
             )
         )  # fmt: skip

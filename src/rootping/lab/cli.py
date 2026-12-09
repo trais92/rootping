@@ -4,12 +4,14 @@
 - ``rootping lab check``: prüft in etwa 30 Sekunden, ob das Labor hier läuft.
 - ``rootping lab run <szenario …>``: Laborläufe, jeder in eine eigene Datenbank.
 - ``rootping lab summary [ordner]``: Vorschau, ob die Regeln richtig lagen (nur lesend).
+- ``rootping lab report [ordner]``: Bericht über alle Läufe als Markdown: Tabelle
+  pro Szenario und Konfusionsmatrix der Regeln (nur lesend).
 - ``rootping lab demo [szenario …]``: dieselben Szenarien simuliert, in Sekunden,
   auf jedem Rechner (auch Windows ohne WSL).
 
 ``check`` und ``run`` laufen nur unter Linux, unter Windows in WSL2. Sie starten
 sich selbst in eigenen Namespaces neu (``runner.enter_namespaces``); deshalb
-sind sie ohne root möglich. ``list``, ``demo`` und ``summary`` laufen überall.
+sind sie ohne root möglich. ``list``, ``demo``, ``summary`` und ``report`` laufen überall.
 """
 
 import sys
@@ -18,9 +20,10 @@ from typing import Annotated
 
 import typer
 
-from rootping.lab import runner, scenarios, sim, summary
+from rootping.lab import report, runner, scenarios, sim, summary
 from rootping.lab.check import run_check
 from rootping.lab.topology import LabError, check_tools
+from rootping.timeutil import utc_now
 
 lab_app = typer.Typer(
     help="Störungslabor: echte Störungen mit netem, nur unter Linux/WSL2 (docs/labor.md).",
@@ -153,6 +156,28 @@ def demo(
     hits = sum(r.hit for r in results)
     typer.echo(f"\nTreffer der Regeln: {hits} von {len(results)} (Simulation, Ordner {out})")
     typer.echo("Echte Störungen mit netem: rootping lab run (Linux/WSL2), siehe docs/labor.md.")
+
+
+@lab_app.command("report")
+def show_report(
+    folder: Annotated[Path, typer.Argument(help="Ordner mit Laborläufen.")] = DEFAULT_OUT,
+    output: Annotated[
+        Path | None,
+        typer.Option(
+            "--output", "-o", help="Bericht zusätzlich in diese Markdown-Datei schreiben."
+        ),
+    ] = None,
+) -> None:
+    """Bericht über alle Läufe eines Ordners: pro Szenario und Konfusionsmatrix (nur lesend)."""
+    if not folder.is_dir():
+        typer.echo(f"Ordner nicht gefunden: {folder}", err=True)
+        raise typer.Exit(code=1)
+    text = report.markdown(summary.summarize_folder(folder), utc_now(), str(folder))
+    typer.echo(text)
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(text, encoding="utf-8")
+        typer.echo(f"Gespeichert: {output}")
 
 
 @lab_app.command("summary")
