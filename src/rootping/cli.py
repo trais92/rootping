@@ -11,6 +11,8 @@ Befehle:
   nachspielen, z. B. um neue Schwellen auszuprobieren (nur lesend, speichert nichts).
 - ``rootping web``: lokale Weboberfläche mit Verlauf, Störungen und Diagnosen
   starten (nur lesend, ``docs/weboberflaeche.md``).
+- ``rootping start``: Messdienst und Weboberfläche zusammen starten und den Browser
+  öffnen; Standard beim Doppelklick auf ``rootping.exe`` (``docs/windows-exe.md``).
 - ``rootping lab …``: Störungslabor mit netem (nur Linux/WSL2), Befehle in
   ``rootping/lab/cli.py`` (``docs/labor.md``).
 
@@ -20,6 +22,8 @@ Die CLI enthält keine Logik, sie ruft nur ``config``, ``service``, ``platform``
 
 import asyncio
 import logging
+import threading
+import time
 import webbrowser
 from collections.abc import Sequence
 from pathlib import Path
@@ -27,7 +31,7 @@ from typing import Annotated
 
 import typer
 
-from rootping import __version__, platform
+from rootping import __version__, launcher, platform
 from rootping.analysis import report
 from rootping.analysis.engine import MemorySink, Notice
 from rootping.config import ConfigError, Settings, default_config_path, load_settings
@@ -312,6 +316,64 @@ def web(
     except KeyboardInterrupt:
         typer.echo("Beendet.")
     finally:
+        server.server_close()
+
+
+def _wait_forever() -> None:
+    """Wartet bis Strg+C (kurze Schritte: Windows unterbricht ein langes ``wait()`` nicht)."""
+    while True:
+        time.sleep(0.5)
+
+
+@app.command()
+def start(
+    config: ConfigOption = None,
+    browser: Annotated[
+        bool, typer.Option("--browser/--no-browser", help="Browser automatisch öffnen.")
+    ] = True,
+    verbose: Annotated[bool, typer.Option("--verbose", "-v", help="Mehr Details.")] = False,
+) -> None:
+    """Startet Messdienst und Weboberfläche zusammen und öffnet den Browser.
+
+    Läuft schon ein Messdienst (frische Messungen in der Datenbank), wird nur
+    die Oberfläche gestartet. Ist der Port belegt, wird der nächste genommen.
+    Beenden mit Strg+C oder durch Schließen des Fensters.
+    """
+    settings = _load(config)
+    log_file = setup_logging("start", verbose=verbose)
+    typer.echo(f"RootPing {__version__}")
+    typer.echo(f"Datenbank: {settings.database_path()}")
+    try:
+        server = launcher.start_web(settings)
+    except OSError as err:
+        typer.echo(f"Kein freier Port ab {settings.web.port} ({err.strerror}).", err=True)
+        raise typer.Exit(code=1) from err
+    url = launcher.web_url(server)
+    threading.Thread(target=server.serve_forever, name="web", daemon=True).start()
+    typer.echo(f"Weboberfläche: {url}")
+    typer.echo(f"Log-Datei: {log_file}. Beenden mit Strg+C.")
+    if browser:
+        webbrowser.open(url)
+
+    running = launcher.measurement_running(
+        settings.database_path(), utc_now(), launcher.fresh_limit(settings)
+    )
+    problem = None if running else platform.ping_permission_problem()
+    try:
+        if running:
+            typer.echo("Messdienst läuft bereits, hier wird nur die Oberfläche angezeigt.")
+            _wait_forever()
+        elif problem:
+            typer.echo(f"Messen nicht möglich: {problem}", err=True)
+            typer.echo("Die Oberfläche zeigt die vorhandenen Messungen.")
+            _wait_forever()
+        else:
+            typer.echo("Messdienst gestartet. Erste Werte nach etwa 10 Sekunden.")
+            asyncio.run(run_service(settings, on_notice=_print_notice))
+    except KeyboardInterrupt:
+        typer.echo("Beendet.")
+    finally:
+        server.shutdown()
         server.server_close()
 
 
