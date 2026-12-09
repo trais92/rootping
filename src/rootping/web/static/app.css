@@ -573,3 +573,14 @@ button.primary:disabled { opacity: .75; cursor: progress; }
 .diagnosis.missing button.primary { margin: 6px 0 8px; }
 .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid rgba(255,255,255,.45); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Belege: Befunde der KI als ruhige Liste, Runden-Nummer rechts als Verweis. */
+.diagnosis .findings { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.findings li {
+  display: flex; gap: 10px; align-items: baseline; justify-content: space-between;
+  padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); font-size: 13px;
+}
+.findings li::before { content: "•"; color: var(--accent); font-weight: 700; margin-right: -4px; }
+.findings li > span { flex: 1; }
+.findings .round-ref { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.stream-cell { white-space: nowrap; line-height: 1.25; }

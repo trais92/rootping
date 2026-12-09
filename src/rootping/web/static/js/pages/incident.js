@@ -7,7 +7,7 @@
 import * as api from "../api.js";
 import { card, h, kv, table } from "../dom.js";
 import {
-  END_REASONS, EVENTS, LAYERS, RULES, SOURCES, STATES, clock, duration, incidentBadge, label, layerBadge,
+  END_REASONS, EVENTS, LAYERS, PROBES, RULES, SOURCES, STATES, clock, duration, incidentBadge, label, layerBadge,
   localizeTimes, ms, num, pct, share, stream, time, violationText,
 } from "../format.js";
 import { link, update } from "../state.js";
@@ -230,8 +230,8 @@ function worstRoundsTable(ids, roundsById, goTo) {
   const rows = ids.map((id) => roundsById.get(id)).filter(Boolean)
     .sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts))
     .map((m) => h("tr", null,
-    h("td.nowrap.mono", null, clock(m.ts)),
-    h("td", null, stream(m.probe, m.target)),
+    h("td.nowrap", null, clock(m.ts)),
+    h("td.stream-cell", null, h("div", null, label(PROBES, m.probe)), h("div.small.muted", null, m.target)),
     valueCell(m, "latency_ms", ms(m.latency_ms)),
     valueCell(m, "max_ms", ms(m.max_ms)),
     valueCell(m, "loss_pct", pct(m.loss_pct)),
@@ -302,10 +302,17 @@ function diagnosisCard(source, diagnosis, view) {
   const [cause, steps] = isRules
     ? ruleExplanation(d.layer, view.streams, view.rules, view.vpn)
     : [d.cause, String(d.recommendation || "").split("\n").map((t) => t.trim()).filter(Boolean)];
+  const cited = d.evidence.map((e) => e.measurement_id).filter(Boolean);
+  // KI: Befunde als Liste (Text des Modells, Zeiten in Ortszeit), darunter die genannten
+  // Runden in derselben Tabelle wie bei den Regeln.
   const evidence = isRules
-    ? worstRoundsTable(d.evidence.map((e) => e.measurement_id).filter(Boolean), view.roundsById, goTo)
-    : d.evidence.length ? h("ul.small.evidence", null, d.evidence.map((e) => h("li", null, localizeTimes(e.note),
-      e.measurement_id ? [" ", h("a", { href: "#", onclick: goTo(e.measurement_id) }, `round #${e.measurement_id}`)] : null))) : null;
+    ? worstRoundsTable(cited, view.roundsById, goTo)
+    : d.evidence.length ? [
+      h("ul.findings", null, d.evidence.map((e) => h("li", null,
+        h("span", null, localizeTimes(e.note)),
+        e.measurement_id ? h("a.round-ref", { href: "#", onclick: goTo(e.measurement_id) }, `#${e.measurement_id}`) : null))),
+      cited.length ? [h("h3", null, "Rounds cited"), worstRoundsTable(cited, view.roundsById, goTo)] : null,
+    ] : null;
   const confidenceNote = isRules
     ? "Share of anomalous rounds in the stream that decided the cause. It shows how clear the signal was, not a probability."
     : "As stated by the source.";

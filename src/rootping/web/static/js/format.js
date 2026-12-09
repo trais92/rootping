@@ -101,8 +101,16 @@ const ISO_IN_TEXT = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}
  * Gedacht für Belege der Diagnosen, die als fertiger Text gespeichert sind.
  */
 export function localizeTimes(text) {
-  return String(text ?? "").replace(ISO_IN_TEXT, (iso) => time(iso));
+  return String(text ?? "").replace(ISO_IN_TEXT, (iso) => time(iso))
+    // Nur Uhrzeit in UTC ("09:56:10Z", "09:56 UTC"): als heutige Ortszeit zeigen.
+    .replace(UTC_CLOCK_IN_TEXT, (_, hh, mm, ss) => {
+      const d = new Date();
+      d.setUTCHours(Number(hh), Number(mm), Number(ss ?? 0), 0);
+      return ss === undefined ? clock(d.toISOString()).slice(0, 5) : clock(d.toISOString());
+    });
 }
+
+const UTC_CLOCK_IN_TEXT = /\b(\d{2}):(\d{2})(?::(\d{2}))?(?:Z| ?UTC)\b/g;
 
 /** Dauer lesbar, z. B. "45 s", "3 min 30 s", "2 h 05 min", "3 d 4 h". */
 export function duration(seconds) {
