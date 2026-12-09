@@ -17,6 +17,12 @@ from rootping.cli import app
 
 def main() -> None:
     """Startet die CLI; ohne Argumente mit ``start``."""
+    # In eine Datei oder Pipe umgeleitet, schreibt Windows in der ANSI-Codepage;
+    # Zeichen wie „→“ würden dann abstürzen. Lieber ersetzen als abbrechen.
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="replace")
     double_click = len(sys.argv) == 1
     if double_click:
         sys.argv.append("start")

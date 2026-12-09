@@ -190,6 +190,7 @@ function schedule() {
     const route = current();
     if (route.params.get("start") || route.page === "settings") return;
     if (document.activeElement?.tagName === "SELECT") return;
+    if (document.body.dataset.busy) return; // z. B. der KI-Agent arbeitet gerade
     renderPage(true);
   }, seconds * 1000);
 }

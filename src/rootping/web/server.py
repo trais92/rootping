@@ -17,11 +17,20 @@ geprüft (Schutz gegen DNS-Rebinding: eine fremde Webseite könnte sonst über
 einen eigenen Namen auf ``127.0.0.1`` zeigen und die Messdaten lesen). Nur
 ``GET`` und ``HEAD``; eine strenge Content-Security-Policy erlaubt nur eigene
 Skripte.
+
+Ausnahme vom reinen Lesen sind zwei ``POST``-Schnittstellen für den KI-Agenten
+(``docs/weboberflaeche.md``, Abschnitt „KI-Agent“): Anbieter und Schlüssel
+speichern (``/api/agent``) und eine Störung diagnostizieren lassen
+(``/api/incidents/<id>/agent``). Sie verlangen den Kopf ``X-RootPing: 1`` und
+JSON. Eine fremde Webseite kann beides nicht ohne CORS-Vorabfrage senden, und
+die beantwortet der Server nicht.
 """
 
 import json
 import logging
+import os
 import sqlite3
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -215,6 +224,7 @@ class WebApp:
         """Merkt sich Konfiguration und Uhr und legt die Routen fest."""
         self._settings = settings
         self._clock = clock
+        self._keystore_path: Any = None  # Tests setzen eine eigene Datei
         self._routes: dict[str, Handler] = {
             "overview": self._overview,
             "series": self._series,
@@ -250,24 +260,35 @@ class WebApp:
         name = name[: name.find("]") + 1] if name.startswith("[") else name.rsplit(":", 1)[0]
         return name in LOCAL_HOSTS or name == self.web.host.lower()
 
-    def handle(self, method: str, target: str, host_header: str | None = None) -> Response:
+    def handle(
+        self,
+        method: str,
+        target: str,
+        host_header: str | None = None,
+        body: bytes = b"",
+        headers: dict[str, str] | None = None,
+    ) -> Response:
         """Beantwortet eine Anfrage.
 
         Args:
             method: HTTP-Methode.
             target: Pfad samt Query, z. B. ``/api/incidents?limit=10``.
             host_header: Wert des ``Host``-Kopfs.
+            body: Inhalt (nur bei ``POST``).
+            headers: Weitere Köpfe (Kleinbuchstaben), nur für ``POST`` geprüft.
 
         Returns:
             Die fertige Antwort (nie eine Ausnahme).
         """
         try:
-            if method not in {"GET", "HEAD"}:
-                raise ApiError(HTTPStatus.METHOD_NOT_ALLOWED, "Nur Lesen ist erlaubt.")
+            if method not in {"GET", "HEAD", "POST"}:
+                raise ApiError(HTTPStatus.METHOD_NOT_ALLOWED, "Methode nicht erlaubt.")
             if not self.allowed_host(host_header):
                 raise ApiError(HTTPStatus.FORBIDDEN, "Unbekannter Host.")
             url = urlsplit(target)
             path = url.path
+            if method == "POST":
+                return self._post(path, body, headers or {})
             if path in {"/", "/index.html"}:
                 return self._static("index.html")
             if path.startswith("/static/"):
@@ -303,6 +324,8 @@ class WebApp:
         now = self._clock()
         if route == "settings":
             return self._settings_view()
+        if route == "agent":
+            return _json(self._agent_view())
         name, _, rest = route.partition("/")
         handler: Handler
         if name == "incidents" and rest:
@@ -438,6 +461,97 @@ class WebApp:
             }
         )
 
+    # --- KI-Agent: die einzigen schreibenden Schnittstellen -------------------------
+
+    def _agent_view(self) -> dict[str, Any]:
+        """Anbieter zur Auswahl und ob ein Schlüssel hinterlegt ist (nie der Schlüssel selbst)."""
+        from rootping.agent import keystore  # erst hier: die Seiten ohne Agent brauchen ihn nicht
+
+        return keystore.describe(self._settings.agent)
+
+    def _post(self, path: str, body: bytes, headers: dict[str, str]) -> Response:
+        """Beantwortet ``POST``: nur mit ``X-RootPing: 1`` und JSON (Schutz gegen fremde Seiten)."""
+        if headers.get("x-rootping") != "1":
+            raise ApiError(HTTPStatus.FORBIDDEN, "Kopf X-RootPing fehlt.")
+        if not headers.get("content-type", "").startswith("application/json"):
+            raise ApiError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "Nur JSON.")
+        if len(body) > MAX_POST_BYTES:
+            raise ApiError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "Zu groß.")
+        try:
+            data = json.loads(body or b"{}")
+        except ValueError as err:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "Ungültiges JSON.") from err
+        if not isinstance(data, dict):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "Erwartet ein JSON-Objekt.")
+        if path == "/api/agent":
+            return self._save_agent(data)
+        parts = path.split("/")
+        if len(parts) == 5 and parts[:3] == ["", "api", "incidents"] and parts[4] == "agent":
+            return self._run_agent(parts[3], data)
+        raise ApiError(HTTPStatus.NOT_FOUND, "Unbekannte Schnittstelle.")
+
+    def _save_agent(self, data: dict[str, Any]) -> Response:
+        """``POST /api/agent``: Anbieter wählen und optional den Schlüssel speichern."""
+        from rootping.agent import keystore
+
+        provider = data.get("provider")
+        key = data.get("api_key")
+        if not isinstance(provider, str) or (key is not None and not isinstance(key, str)):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "provider (Text) und api_key (Text) erwartet.")
+        try:
+            keystore.save(provider, key, self._keystore_path)
+        except ValueError as err:
+            raise ApiError(HTTPStatus.BAD_REQUEST, str(err)) from err
+        agent = self._settings.agent.model_copy(
+            update={"provider": provider, "model": "", "base_url": "", "api_key_env": ""}
+        )
+        self._settings = self._settings.model_copy(update={"agent": agent})
+        return _json(self._agent_view())
+
+    def _run_agent(self, raw_id: str, data: dict[str, Any]) -> Response:
+        """``POST /api/incidents/<id>/agent``: den Agenten diagnostizieren lassen (dauert).
+
+        Läuft im Thread der Anfrage; ein zweiter Auftrag gleichzeitig wird
+        abgelehnt, damit kein Gratis-Kontingent doppelt verbraucht wird.
+        """
+        from rootping.agent import providers
+        from rootping.agent.loop import AgentError
+        from rootping.agent.runs import diagnose_and_save
+        from rootping.service import build_probes
+
+        try:
+            incident_id = int(raw_id)
+        except ValueError as err:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "Störungsnummer ungültig.") from err
+        path = self._settings.database_path()
+        if not path.is_file():
+            raise ApiError(HTTPStatus.SERVICE_UNAVAILABLE, "Noch keine Datenbank.")
+        if not _AGENT_LOCK.acquire(blocking=False):
+            raise ApiError(HTTPStatus.CONFLICT, "Der Agent arbeitet gerade schon an einer Störung.")
+        try:
+            agent = providers.select(self._settings.agent, None)
+            settings = self._settings.model_copy(update={"agent": agent})
+            chosen = providers.create_provider(agent)
+            probes = build_probes(settings) if data.get("live", True) else []
+            diagnosis = diagnose_and_save(path, settings, incident_id, chosen, probes=probes)
+        except providers.ProviderError as err:
+            raise ApiError(HTTPStatus.BAD_REQUEST, str(err)) from err
+        except AgentError as err:
+            raise ApiError(HTTPStatus.BAD_GATEWAY, str(err)) from err
+        except Exception as err:
+            log.exception("Agent-Diagnose der Störung %s gescheitert", incident_id)
+            raise ApiError(HTTPStatus.BAD_GATEWAY, f"Agent gescheitert: {err}") from err
+        finally:
+            _AGENT_LOCK.release()
+        return _json({"ok": True, "diagnosis_id": diagnosis.id, "model": agent.resolved_model()})
+
+
+_AGENT_LOCK = threading.Lock()
+"""Höchstens eine Agent-Diagnose zur Zeit (Gratis-Kontingente, Kosten)."""
+
+MAX_POST_BYTES = 16_384
+"""Obergrenze für den Inhalt eines ``POST``."""
+
 
 class _Handler(BaseHTTPRequestHandler):
     """Verbindet ``http.server`` mit :class:`WebApp`."""
@@ -447,7 +561,12 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _send(self, head_only: bool) -> None:
         """Beantwortet die aktuelle Anfrage über ``WebApp``."""
-        response = self.app.handle(self.command, self.path, self.headers.get("Host"))
+        body = b""
+        if self.command == "POST":
+            length = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(min(length, MAX_POST_BYTES + 1))
+        headers = {k.lower(): v for k, v in self.headers.items()}
+        response = self.app.handle(self.command, self.path, self.headers.get("Host"), body, headers)
         self.send_response(response.status)
         self.send_header("Content-Type", response.content_type)
         self.send_header("Content-Length", str(len(response.body)))
@@ -466,13 +585,25 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(head_only=True)
 
     def do_POST(self) -> None:
-        """Lehnt POST ab (die Oberfläche ändert nichts)."""
+        """Beantwortet POST (nur die Schnittstellen des KI-Agenten, siehe :meth:`WebApp._post`)."""
         self._send(head_only=False)
 
     @override
     def log_message(self, format: str, *args: Any) -> None:
         """Schreibt Zugriffe ins Log (Stufe DEBUG) statt auf stderr."""
         log.debug("%s %s", self.address_string(), format % args)
+
+
+class _Server(ThreadingHTTPServer):
+    """``ThreadingHTTPServer`` ohne ``SO_REUSEADDR`` unter Windows.
+
+    Unter Windows erlaubt ``SO_REUSEADDR`` einem zweiten Prozess, sich an
+    denselben Port zu binden; Anfragen landen dann beim falschen Server.
+    Ohne die Option meldet der zweite Start „Port belegt“, und
+    ``rootping start`` nimmt den nächsten freien Port.
+    """
+
+    allow_reuse_address = os.name != "nt"
 
 
 def make_server(app: WebApp) -> ThreadingHTTPServer:
@@ -491,6 +622,6 @@ def make_server(app: WebApp) -> ThreadingHTTPServer:
         OSError: Wenn der Port schon belegt ist.
     """
     handler = type("Handler", (_Handler,), {"app": app})
-    server = ThreadingHTTPServer((app.web.host, app.web.port), handler)
+    server = _Server((app.web.host, app.web.port), handler)
     server.daemon_threads = True
     return server

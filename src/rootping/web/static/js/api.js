@@ -1,4 +1,5 @@
-// Zugriff auf die Schnittstelle /api/... des RootPing-Servers (nur GET).
+// Zugriff auf die Schnittstelle /api/... des RootPing-Servers.
+// Fast alles ist GET (nur lesend); nur der KI-Agent hat zwei POST-Schnittstellen.
 //
 // Jede Funktion entspricht einem Werkzeug in rootping.tools; die Felder der
 // Antworten sind dort als Pydantic-Modelle beschrieben (tools/models.py).
@@ -41,3 +42,22 @@ export const compare = (recent = 100) => get("compare", { recent });
 export const settings = () => get("settings");
 export const stats = (range) => get("stats", range);
 export const heatmap = (range, probes) => get("heatmap", { ...range, probes });
+
+/**
+ * Schickt JSON per POST an /api/<path> (nur KI-Agent). Der Kopf X-RootPing
+ * zeigt dem Server, dass die Anfrage von dieser Oberfläche kommt.
+ */
+export async function post(path, body = {}) {
+  const response = await fetch(`/api/${path}`, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json", "X-RootPing": "1" },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({ error: `response ${response.status}` }));
+  if (!response.ok) throw new ApiError(response.status, data.error || `error ${response.status}`);
+  return data;
+}
+
+export const agent = () => get("agent");
+export const saveAgent = (provider, apiKey) => post("agent", apiKey === null ? { provider } : { provider, api_key: apiKey });
+export const runAgent = (id) => post(`incidents/${encodeURIComponent(id)}/agent`, { live: true });

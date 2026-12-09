@@ -115,3 +115,15 @@ Die Schnittstelle eignet sich auch zum schnellen Nachsehen ohne Oberfläche, z. 
 - `tests/test_web.py`: alle Routen, Fehlerfälle, Host-Prüfung, Pfade außerhalb von `static/`, ein echter Server für die Kopfzeilen.
 - `tests/test_cli.py`: `rootping web` startet und meldet einen belegten Port.
 - Die Oberfläche selbst wird von Hand geprüft: `rootping web` gegen eine Datenbank mit Störungen, jede Seite einmal hell und dunkel, einmal schmal (Handy-Breite).
+
+## KI-Agent in der Oberfläche
+
+Die Oberfläche ist nur lesend, mit einer Ausnahme für den KI-Agenten ([agent.md](agent.md)):
+
+| Schnittstelle | Zweck |
+|---|---|
+| `GET /api/agent` | Anbieter zur Auswahl, gewählter Anbieter, ob ein Schlüssel hinterlegt ist (nur die letzten vier Zeichen) |
+| `POST /api/agent` | Anbieter wählen und Schlüssel speichern (`agent-keys.json` im Benutzerprofil) |
+| `POST /api/incidents/<id>/agent` | Agent diagnostiziert die Störung und speichert das Ergebnis; höchstens ein Auftrag gleichzeitig |
+
+Beide `POST` verlangen JSON und den Kopf `X-RootPing: 1`. Eine fremde Webseite kann so einen Kopf nur nach einer CORS-Vorabfrage senden, die der Server nicht beantwortet; zusammen mit der Host-Prüfung kann also keine andere Seite Schlüssel ändern oder das Kontingent verbrauchen. Während der Agent arbeitet, pausiert die Live-Aktualisierung der Seite.

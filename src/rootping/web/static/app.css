@@ -561,3 +561,15 @@ h1 { font-size: 24px; letter-spacing: -0.02em; }
 .hero-arrow { color: var(--ink-3); font-size: 18px; }
 @media (max-width: 640px) { .hero-arrow { display: none; } }
 .grid + .card, .grid + .diagnoses { margin-top: 14px; }
+
+/* KI-Agent: Formular in den Einstellungen, Knopf im Störungsdetail. */
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; padding: 6px 14px; }
+button.primary:hover { filter: brightness(1.08); border-color: var(--accent); }
+button.primary:disabled { opacity: .75; cursor: progress; }
+.agent-form { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin: 4px 0 10px; }
+.agent-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--ink-2); }
+.agent-form select { min-width: 280px; padding: 6px 8px; }
+.agent-form input { min-width: 320px; padding: 6px 8px; font-family: var(--mono); }
+.diagnosis.missing button.primary { margin: 6px 0 8px; }
+.spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid rgba(255,255,255,.45); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; }
+@keyframes spin { to { transform: rotate(360deg); } }

@@ -248,6 +248,42 @@ function worstRoundsTable(ids, roundsById, goTo) {
   ];
 }
 
+/** Letzte Fehlermeldung des Agenten je Störung (überlebt das Neuzeichnen der Seite). */
+const agentErrors = new Map();
+
+/**
+ * Platzhalter der KI-Diagnose mit Knopf "Run AI diagnosis".
+ * Der Agent braucht 10 bis 60 Sekunden; solange pausiert die Live-Aktualisierung
+ * (body[data-busy]), danach wird die Seite neu gezeichnet.
+ */
+function agentPlaceholder(title, incidentId) {
+  const status = h("p.small.muted", null, "Checks the incident layer by layer with an AI model (provider and key: Settings).");
+  const button = h("button.primary", { type: "button" }, agentErrors.has(incidentId) ? "Try again" : "Run AI diagnosis");
+  const showError = (message) => status.replaceChildren(h("span.error", null, message), " ",
+    h("a", { href: link("settings") }, "Settings →"));
+  if (agentErrors.has(incidentId)) showError(agentErrors.get(incidentId));
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    document.body.dataset.busy = "1";
+    button.replaceChildren(h("span.spinner"), " AI agent is investigating …");
+    status.textContent = "Reading the measurements and measuring live. This can take up to a minute.";
+    try {
+      await api.runAgent(incidentId);
+      agentErrors.delete(incidentId);
+      delete document.body.dataset.busy;
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    } catch (err) {
+      agentErrors.set(incidentId, err.message); // bleibt nach der Live-Aktualisierung sichtbar
+      delete document.body.dataset.busy;
+      button.disabled = false;
+      button.replaceChildren("Try again");
+      showError(err.message);
+    }
+  });
+  return h("section.card.diagnosis.missing", null, h("h3", null, title),
+    h("p.muted", null, "No AI diagnosis for this incident yet."), button, status);
+}
+
 /**
  * Karte einer Diagnose; ohne Diagnose ein Platzhalter, der sagt, was fehlt.
  * Regeln: Text und Schritte kommen aus ruleExplanation, Belege als Tabelle der
@@ -255,10 +291,9 @@ function worstRoundsTable(ids, roundsById, goTo) {
  */
 function diagnosisCard(source, diagnosis, view) {
   const title = label(SOURCES, source);
+  if (!diagnosis && source === "agent") return agentPlaceholder(title, view.incidentId);
   if (!diagnosis) {
-    const text = source === "agent"
-      ? `No AI diagnosis yet. Run "rootping diagnose ${view.incidentId} --agent" in a terminal (needs an API key, free with Gemini); the diagnosis appears here on the next refresh.`
-      : "No diagnosis from this source for this incident yet (e.g. because it has only just started).";
+    const text = "No diagnosis from this source for this incident yet (e.g. because it has only just started).";
     return h("section.card.diagnosis.missing", null, h("h3", null, title), h("p.muted", null, text));
   }
   const d = diagnosis;

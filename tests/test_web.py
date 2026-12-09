@@ -62,7 +62,8 @@ def test_static_files_cannot_escape_the_folder(app: WebApp, target: str) -> None
 
 
 def test_only_reading_is_allowed(app: WebApp) -> None:
-    assert app.handle("POST", "/api/overview", HOST).status == HTTPStatus.METHOD_NOT_ALLOWED
+    assert app.handle("PUT", "/api/overview", HOST).status == HTTPStatus.METHOD_NOT_ALLOWED
+    assert app.handle("POST", "/api/overview", HOST).status == HTTPStatus.FORBIDDEN
     assert app.handle("HEAD", "/api/overview", HOST).status == HTTPStatus.OK
 
 
@@ -152,7 +153,7 @@ def test_real_server_sends_security_headers(lab_db: Path) -> None:  # noqa: F811
         request = urllib.request.Request(f"http://127.0.0.1:{port}/api/compare", method="POST")
         with pytest.raises(urllib.error.HTTPError) as err:
             urllib.request.urlopen(request)
-        assert err.value.code == 405
+        assert err.value.code == 403  # POST ohne X-RootPing
         err.value.close()
     finally:
         server.shutdown()

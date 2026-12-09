@@ -35,6 +35,7 @@ from typing import Annotated
 import typer
 
 from rootping import __version__, launcher, platform
+from rootping.agent import keystore
 from rootping.analysis import report
 from rootping.analysis.engine import MemorySink, Notice
 from rootping.config import ConfigError, Settings, default_config_path, load_settings
@@ -69,9 +70,14 @@ CHECK_ECHOES = 3
 
 
 def _load(config: Path | None) -> Settings:
-    """Lädt die Konfiguration oder beendet mit einer verständlichen Meldung (Exit-Code 2)."""
+    """Lädt die Konfiguration oder beendet mit einer verständlichen Meldung (Exit-Code 2).
+
+    Anbieter und Schlüssel aus der Seite „Settings“ der Weboberfläche kommen
+    dazu (``agent/keystore.py``).
+    """
     try:
-        return load_settings(config)
+        settings = load_settings(config)
+        return settings.model_copy(update={"agent": keystore.apply(settings.agent)})
     except ConfigError as err:
         typer.echo(f"Fehler in der Konfiguration:\n{err}", err=True)
         raise typer.Exit(code=2) from err

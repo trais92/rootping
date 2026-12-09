@@ -24,6 +24,8 @@ Stand der Limits und Bedingungen: 08.12.2026, Quellen in [ADR-018](adr/018-anbie
 - Windows (PowerShell, aktuelle Sitzung): `$env:GEMINI_API_KEY = "…"`; dauerhaft: `setx GEMINI_API_KEY "…"` und ein neues Fenster öffnen.
 - Linux: `export GEMINI_API_KEY=…`
 
+**Ohne Befehle (Weboberfläche):** Unter „Settings“ → „AI agent“ den Anbieter aus der Liste wählen, den Schlüssel einfügen und „Save“ drücken. RootPing speichert beides in `agent-keys.json` im Benutzerprofil neben `config.toml` (nie im Repository) und gibt den Schlüssel nie an die Oberfläche zurück. Danach in einer Störung „Run AI diagnosis“ drücken. Eine gesetzte Umgebungsvariable hat Vorrang vor der Datei. Code: `agent/keystore.py`, Schnittstellen in `web/server.py`.
+
 Anderer Anbieter: `provider = "mistral"` unter `[agent]` in `config.toml` oder einmalig `--provider mistral`. Der Schlüssel gehört nie in `config.toml` oder ins Repository. Fehlt er, sagt RootPing vor der ersten Anfrage, welche Variable fehlt und wo es einen Schlüssel gibt.
 
 **Ollama:** [ollama.com](https://ollama.com/download) installieren, ein Modell mit Werkzeug-Unterstützung laden (z. B. `ollama pull qwen3`), dann `provider = "ollama"` und `model = "qwen3"`. Läuft Ollama auf einem anderen Rechner: `base_url = "http://<rechner>:11434/v1"`.
