@@ -87,9 +87,9 @@ Erklärung: [agent.md](agent.md). Der Schlüssel des Anbieters kommt **nicht** a
 | `agent.response_format` | `"json_schema"` | wie OpenAI-kompatible Anbieter um JSON gebeten werden: `json_schema`, `json_object` oder `none` (für Modelle, die kein Schema können) |
 | `agent.effort` | `"high"` | Gründlichkeit: `low`, `medium`, `high`, `xhigh`, `max` (mehr = gründlicher, langsamer bzw. teurer); OpenAI-kompatible Dienste kennen höchstens `high` |
 | `agent.max_tool_calls` | 12 | höchstens so viele Werkzeugaufrufe pro Diagnose (0 bis 50); danach muss der Agent antworten |
-| `agent.max_tokens` | 16000 | höchstens so viele Ausgabe-Tokens pro Anfrage (bei Groq höchstens 4096) |
+| `agent.max_tokens` | 16000 | höchstens so viele Ausgabe-Tokens pro Anfrage (bei Groq höchstens 2048) |
 | `agent.timeout_seconds` | 300 | Wartezeit pro Anfrage an die API |
-| `agent.max_rows` | 100 | höchstens so viele Messrunden pro Werkzeugaufruf (hält Antworten und Kosten klein; bei Groq höchstens 30) |
+| `agent.max_rows` | 100 | höchstens so viele Messrunden pro Werkzeugaufruf (hält Antworten und Kosten klein; bei Groq höchstens 15) |
 | `agent.daily_budget_usd` | 2.0 | höchstens so viele US-Dollar pro Tag für `rootping diagnose --agent` (0 = kein Limit) |
 | `agent.eval_budget_usd` | 5.0 | höchstens so viele US-Dollar pro `rootping lab agent` (0 = kein Limit; einmalig per `--budget`) |
 | `agent.prices.<modell>.*` | Claude Opus, Sonnet, Haiku 5.5 | US-Dollar pro Million Tokens: `input`, `output`, `cache_write`, `cache_read`. Ohne Eintrag keine Kostenrechnung, dann greifen die Budgets nicht |

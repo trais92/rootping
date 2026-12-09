@@ -189,7 +189,7 @@ def test_diagnosis_with_tool_call(reader: Storage) -> None:
     assert server.headers[0]["Authorization"] == "Bearer test-key"
     assert first["model"] == "openai/gpt-oss-120b"
     assert first["reasoning_effort"] == "high"
-    assert first["max_tokens"] == 4096  # Obergrenze von Groq
+    assert first["max_tokens"] == 2048  # Obergrenze von Groq
     # Groq erlaubt JSON-Modus nicht zusammen mit Werkzeugen: Schema nur im Prompt.
     assert "response_format" not in first
     assert first["messages"][0]["role"] == "system"
@@ -340,7 +340,7 @@ def test_default_provider_is_free() -> None:
     assert agent.provider == "groq"
     assert agent.preset.free
     assert agent.resolved_model() == "openai/gpt-oss-120b"
-    assert agent.effective_max_rows == 30
+    assert agent.effective_max_rows == 15
 
 
 def test_missing_key_names_variable_and_where_to_get_one(

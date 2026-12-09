@@ -10,7 +10,7 @@ Das Sprachmodell dahinter ist wählbar. Standard ist ein **kostenloser** Anbiete
 
 | `provider` | Kosten | Schlüssel (Umgebungsvariable) | Standardmodell | Bemerkung |
 |---|---|---|---|---|
-| `groq` (**Standard**) | gratis, ohne Karte | `GROQ_API_KEY`, von [console.groq.com/keys](https://console.groq.com/keys) | `openai/gpt-oss-120b` | Gratis: 30 Anfragen/min, 1.000/Tag, 200.000 Tokens/Tag; keine Nutzung zum Training |
+| `groq` (**Standard**) | gratis, ohne Karte | `GROQ_API_KEY`, von [console.groq.com/keys](https://console.groq.com/keys) | `openai/gpt-oss-120b` | Gratis: 30 Anfragen/min, 1.000/Tag, aber nur **8.000 Tokens pro Minute** (eine Anfrage samt Antwortlänge darf nicht größer sein) und 200.000/Tag; reicht nur für kurze Diagnosen mit wenigen Werkzeugaufrufen. Keine Nutzung zum Training |
 | `mistral` | gratis (Stufe „Experiment“), ohne Karte, mit Handynummer | `MISTRAL_API_KEY`, von [console.mistral.ai](https://console.mistral.ai/api-keys) | `mistral-small-latest` | großzügigere Limits; **Anfragen dürfen zum Training genutzt werden** |
 | `gemini` | gratis für Flash-Modelle, ohne Karte | `GEMINI_API_KEY`, von [aistudio.google.com](https://aistudio.google.com/apikey) | `gemini-3.8-flash` | Limits je Projekt (im AI Studio); in der EU kein Training, sonst schon |
 | `openrouter` | gratis für Modelle mit `:free` | `OPENROUTER_API_KEY`, von [openrouter.ai/keys](https://openrouter.ai/keys) | – (`model` setzen) | 50 Anfragen/Tag ohne Guthaben; Training je nach Modell |
@@ -142,8 +142,8 @@ Alle Werte stehen unter `[agent]` in der Konfiguration ([konfiguration.md](konfi
 | `response_format` | `json_schema` | `json_object` oder `none` für Modelle, die kein Schema können. Groq erlaubt JSON-Modus nicht zusammen mit Werkzeugen; dort steht das Schema nur im System-Prompt. Lehnt ein anderer Dienst die Kombination ab (HTTP 400), fragt RootPing einmal ohne nach |
 | `effort` | `high` | Gründlichkeit; eine Diagnose wägt mehrere Messreihen ab |
 | `max_tool_calls` | 12 | danach muss der Agent antworten |
-| `max_rows` | 100 | Runden je Aufruf von `get_measurements` (bei Groq höchstens 30, wegen 8.000 Tokens pro Minute) |
-| `max_tokens` | 16000 | Ausgabe-Tokens je Anfrage (bei Groq höchstens 4096) |
+| `max_rows` | 100 | Runden je Aufruf von `get_measurements` (bei Groq höchstens 15, wegen 8.000 Tokens pro Minute) |
+| `max_tokens` | 16000 | Ausgabe-Tokens je Anfrage (bei Groq höchstens 2048) |
 | `daily_budget_usd` | 2.0 | `rootping diagnose` fragt die API nicht mehr, wenn heute schon so viel ausgegeben wurde (Summe `cost_usd` in der Datenbank) |
 | `eval_budget_usd` | 5.0 | `rootping lab agent` hört auf, bevor die nächste Diagnose den Betrag überschreiten würde |
 | `prices` | Claude-Preise vom 08.12.2026 | US-Dollar pro Million Tokens, getrennt nach Eingabe, Cache schreiben, Cache lesen, Ausgabe. Ohne Eintrag (Gratis-Stufen) keine Kosten und keine Budgets |

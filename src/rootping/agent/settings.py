@@ -79,9 +79,10 @@ PRESETS: dict[str, ProviderPreset] = {
         effort=True,
         key_url="https://console.groq.com/keys",
         free=True,
-        # Gratis-Stufe: 8 000 Tokens pro Minute; eine Anfrage darf nicht größer sein.
-        max_rows=30,
-        max_tokens=4096,
+        # Gratis-Stufe: 8 000 Tokens pro Minute; eine Anfrage darf samt max_tokens
+        # nicht größer sein. Reicht nur für kurze Diagnosen (docs/agent.md).
+        max_rows=15,
+        max_tokens=2048,
         # Groq: "json mode cannot be combined with tool/function calling" (HTTP 400).
         json_with_tools=False,
     ),
