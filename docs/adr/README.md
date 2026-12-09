@@ -24,7 +24,7 @@ Ein ADR hält **eine** wichtige Entscheidung fest: Was war die Ausgangslage, was
 | [013](013-auswertung-aus-der-datenbank.md) | Auswertung liest aus der Datenbank, live und nachträglich mit demselben Code | angenommen |
 | [014](014-agent-werkzeuge-nur-lesend-in-der-auswertung.md) | Gemeinsames Modul `tools/`, in der Auswertung nur lesende Werkzeuge | angenommen |
 | [015](015-weboberflaeche-standardbibliothek-und-uplot.md) | Weboberfläche mit dem HTTP-Server der Standardbibliothek, statischen Seiten und uPlot | angenommen |
-| [016](016-labor-mit-linux-namespaces.md) | Störungslabor mit Linux-Netzwerk-Namespaces statt Docker, Demo für alle | vorgeschlagen |
+| [016](016-labor-mit-linux-namespaces.md) | Störungslabor mit Linux-Netzwerk-Namespaces statt Docker, Demo für alle | angenommen |
 | [017](017-agent-erste-nachricht-und-antwort.md) | Agent bekommt die Störung in der ersten Nachricht und antwortet strukturiert | vorgeschlagen |
 | [018](018-anbieter-waehlbar-standard-kostenlos.md) | Anbieter des Sprachmodells wählbar, Standard kostenlos (Gemini) | vorgeschlagen |
 

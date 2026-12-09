@@ -1,6 +1,6 @@
 # ADR-016: Störungslabor mit Linux-Netzwerk-Namespaces statt Docker
 
-- **Status:** vorgeschlagen
+- **Status:** angenommen (09.12.2026)
 - **Datum:** 2026-12-03
 - **Ergänzt:** [ADR-002](002-windows-und-linux.md) (dort: „Labor in Linux-Containern, unter Windows über Docker Desktop“)
 
