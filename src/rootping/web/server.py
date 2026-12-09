@@ -21,6 +21,7 @@ Skripte.
 
 import json
 import logging
+import os
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -475,6 +476,18 @@ class _Handler(BaseHTTPRequestHandler):
         log.debug("%s %s", self.address_string(), format % args)
 
 
+class _Server(ThreadingHTTPServer):
+    """``ThreadingHTTPServer`` ohne ``SO_REUSEADDR`` unter Windows.
+
+    Unter Windows erlaubt ``SO_REUSEADDR`` einem zweiten Prozess, sich an
+    denselben Port zu binden; Anfragen landen dann beim falschen Server.
+    Ohne die Option meldet der zweite Start „Port belegt“, und
+    ``rootping start`` nimmt den nächsten freien Port.
+    """
+
+    allow_reuse_address = os.name != "nt"
+
+
 def make_server(app: WebApp) -> ThreadingHTTPServer:
     """Erzeugt den HTTP-Server, gebunden an ``[web] host`` und ``port``.
 
@@ -491,6 +504,6 @@ def make_server(app: WebApp) -> ThreadingHTTPServer:
         OSError: Wenn der Port schon belegt ist.
     """
     handler = type("Handler", (_Handler,), {"app": app})
-    server = ThreadingHTTPServer((app.web.host, app.web.port), handler)
+    server = _Server((app.web.host, app.web.port), handler)
     server.daemon_threads = True
     return server

@@ -8,7 +8,9 @@ Ein schlankes Netzwerk-Diagnose-Tool mit KI-Agent. RootPing misst Ping (Router u
 
 ## Schnellstart
 
-Voraussetzung ist nur [uv](https://docs.astral.sh/uv/getting-started/installation/); uv lädt die passende Python-Version selbst.
+**Windows ohne Installation:** `rootping.exe` herunterladen (Artefakt des Workflows „Windows-Exe“) und doppelklicken. Messung und Weboberfläche starten zusammen, der Browser öffnet sich ([docs/windows-exe.md](docs/windows-exe.md)).
+
+**Mit uv:** Voraussetzung ist nur [uv](https://docs.astral.sh/uv/getting-started/installation/); uv lädt die passende Python-Version selbst.
 
 ```bash
 git clone https://github.com/trais92/rootping
@@ -18,7 +20,8 @@ uv run rootping check   # prüft Ping-Rechte, Router, Test-Ping und DNS
 uv run rootping run     # Messdienst starten, Strg+C beendet
 uv run rootping status  # aktueller Stand und letzte Störungen
 uv run rootping analyze --since 7d   # Erkennung über alte Daten nachspielen (speichert nichts)
-uv run rootping web     # Weboberfläche im Browser: Verlauf, Störungen, Diagnosen (nur lesend)
+uv run rootping start   # Messdienst + Weboberfläche zusammen, Browser öffnet sich
+uv run rootping web     # nur die Weboberfläche im Browser: Verlauf, Störungen, Diagnosen (nur lesend)
 uv run rootping lab demo   # Störungslabor simuliert: 14 Szenarien in Sekunden, auch unter Windows
 ```
 
@@ -38,6 +41,7 @@ Entwickelt wird mit Python 3.15 (`.python-version`), unterstützt wird ab 3.14. 
 | Ping und DNS messen | [docs/ping.md](docs/ping.md), [docs/dns.md](docs/dns.md) |
 | Messdienst (Takt, Lücken, Netzwechsel) | [docs/messdienst.md](docs/messdienst.md) |
 | Weboberfläche, Lese-Werkzeuge | [docs/weboberflaeche.md](docs/weboberflaeche.md), [docs/werkzeuge.md](docs/werkzeuge.md) |
+| Windows-Exe, `rootping start` | [docs/windows-exe.md](docs/windows-exe.md) |
 | Störungen erkennen, Regel-Diagnose | [docs/erkennung.md](docs/erkennung.md), [docs/diagnose.md](docs/diagnose.md) |
 | Störungslabor (netem, Demo, Docker) | [docs/labor.md](docs/labor.md), Ergebnis: [docs/ergebnisse/labor-baseline-v1.md](docs/ergebnisse/labor-baseline-v1.md) |
 | Auswertung KI gegen Regeln | [docs/auswertung.md](docs/auswertung.md) |
