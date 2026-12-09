@@ -340,6 +340,19 @@ def test_timeout_is_retried_and_full_error_shown(reader: Storage) -> None:
     assert len(server.requests) == 6  # 1 Zeitüberschreitung + 1 + 4 Wiederholungen
 
 
+def test_connection_reset_is_retried(reader: Storage) -> None:
+    import urllib.error
+
+    reset = urllib.error.URLError(ConnectionResetError(10054, "forcibly closed by the remote host"))
+    server = FakeServer(reset, answer())
+    result = diagnose(server.provider("deepseek"), reader, settings_for("deepseek"),
+                      first_incident(reader), mode=Mode.EVALUATION)  # fmt: skip
+    assert result.diagnosis.layer == "provider"
+    assert len(server.requests) == 2
+    assert server.sleeps == [2.0]
+    assert server.urls[0] == "https://api.deepseek.com/chat/completions"
+
+
 def test_connection_error(reader: Storage) -> None:
     server = FakeServer(OSError("Name or service not known"))
     with pytest.raises(AgentError, match="Keine Verbindung zu Groq"):

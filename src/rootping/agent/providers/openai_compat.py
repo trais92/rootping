@@ -318,9 +318,11 @@ class OpenAICompatibleChat:
             try:
                 response = self.transport(self.url, data, self.headers, self.timeout)
             except OSError as err:
-                # Zeitüberschreitung (überlasteter Dienst): bis zu zweimal neu versuchen.
-                if "timed out" in str(err) and timeouts < MAX_TIMEOUT_RETRIES:
+                # Zeitüberschreitung oder abgebrochene Verbindung (überlasteter Dienst,
+                # Router, Virenscanner): mit kurzer Pause bis zu zweimal neu versuchen.
+                if _transient(err) and timeouts < MAX_TIMEOUT_RETRIES:
                     timeouts += 1
+                    self.sleep(2.0 * timeouts)
                     continue
                 raise ProviderError(
                     f"Keine Verbindung zu {self.label} ({self.url}): {err}"
@@ -349,6 +351,18 @@ class OpenAICompatibleChat:
             if not isinstance(parsed, dict):
                 raise ProviderError(f"Antwort von {self.label} ist kein JSON-Objekt.")
             return parsed
+
+
+def _transient(err: OSError) -> bool:
+    """Ob ein Verbindungsfehler vorübergehend sein kann (Zeitüberschreitung, Abbruch)."""
+    reason = getattr(err, "reason", err)
+    if isinstance(reason, (TimeoutError, ConnectionResetError, ConnectionAbortedError)):
+        return True
+    text = str(err).lower()
+    return any(
+        marker in text
+        for marker in ("timed out", "10054", "10053", "forcibly closed", "connection reset")
+    )
 
 
 def _retry_after(response: HttpResponse, attempt: int) -> float:
