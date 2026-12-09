@@ -139,7 +139,7 @@ Alle Werte stehen unter `[agent]` in der Konfiguration ([konfiguration.md](konfi
 | `provider` | `groq` | Anbieter (Tabelle oben) |
 | `model` | leer | Modell; leer = Standardmodell des Anbieters |
 | `base_url`, `api_key_env` | leer | andere Adresse bzw. Umgebungsvariable (z. B. Ollama auf einem anderen Rechner) |
-| `response_format` | `json_schema` | `json_object` oder `none` für Modelle, die kein Schema können |
+| `response_format` | `json_schema` | `json_object` oder `none` für Modelle, die kein Schema können. Groq erlaubt JSON-Modus nicht zusammen mit Werkzeugen; dort steht das Schema nur im System-Prompt. Lehnt ein anderer Dienst die Kombination ab (HTTP 400), fragt RootPing einmal ohne nach |
 | `effort` | `high` | Gründlichkeit; eine Diagnose wägt mehrere Messreihen ab |
 | `max_tool_calls` | 12 | danach muss der Agent antworten |
 | `max_rows` | 100 | Runden je Aufruf von `get_measurements` (bei Groq höchstens 30, wegen 8.000 Tokens pro Minute) |

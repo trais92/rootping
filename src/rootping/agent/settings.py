@@ -36,6 +36,8 @@ class ProviderPreset:
         max_rows: Obergrenze für ``[agent] max_rows`` (0 = keine), wegen enger
             Token-Limits der Gratis-Stufe.
         max_tokens: Obergrenze für ``[agent] max_tokens`` (0 = keine), aus demselben Grund.
+        json_with_tools: Ob der Dienst ``response_format`` zusammen mit Werkzeugen
+            erlaubt. Wenn nicht, steht das Schema nur im System-Prompt.
     """
 
     label: str
@@ -47,6 +49,7 @@ class ProviderPreset:
     free: bool
     max_rows: int = 0
     max_tokens: int = 0
+    json_with_tools: bool = True
 
 
 PRESETS: dict[str, ProviderPreset] = {
@@ -79,6 +82,8 @@ PRESETS: dict[str, ProviderPreset] = {
         # Gratis-Stufe: 8 000 Tokens pro Minute; eine Anfrage darf nicht größer sein.
         max_rows=30,
         max_tokens=4096,
+        # Groq: "json mode cannot be combined with tool/function calling" (HTTP 400).
+        json_with_tools=False,
     ),
     "openrouter": ProviderPreset(
         label="OpenRouter",

@@ -190,7 +190,8 @@ def test_diagnosis_with_tool_call(reader: Storage) -> None:
     assert first["model"] == "openai/gpt-oss-120b"
     assert first["reasoning_effort"] == "high"
     assert first["max_tokens"] == 4096  # Obergrenze von Groq
-    assert first["response_format"]["json_schema"]["schema"] == output_schema()
+    # Groq erlaubt JSON-Modus nicht zusammen mit Werkzeugen: Schema nur im Prompt.
+    assert "response_format" not in first
     assert first["messages"][0]["role"] == "system"
     assert "Answer schema" in first["messages"][0]["content"]
     assert "tool_choice" not in first
@@ -251,9 +252,26 @@ def test_response_format_setting(
     reader: Storage, response_format: str, expected: dict[str, str] | None
 ) -> None:
     server = FakeServer(answer())
-    provider = server.provider(response_format=response_format)
+    provider = server.provider("mistral", response_format=response_format)
     diagnose(provider, reader, settings_for(), first_incident(reader), mode=Mode.EVALUATION)
     assert server.requests[0].get("response_format") == expected
+
+
+def test_json_mode_rejected_with_tools_falls_back(reader: Storage) -> None:
+    refused = HttpResponse(
+        400, {}, '{"error": {"message": "json mode cannot be combined with tool calling"}}'
+    )
+    server = FakeServer(
+        refused,
+        completion(tool_calls=[call("get_events", window())], finish="tool_calls"),
+        answer(),
+    )
+    d = diagnose(server.provider("gemini"), reader, settings_for("gemini"),
+                 first_incident(reader), mode=Mode.EVALUATION).diagnosis  # fmt: skip
+    assert d.layer is Layer.PROVIDER
+    assert server.requests[0]["response_format"]["json_schema"]["schema"] == output_schema()
+    assert "response_format" not in server.requests[1]
+    assert "response_format" not in server.requests[2]  # bleibt für das ganze Gespräch weg
 
 
 def test_mistral_has_no_reasoning_effort(reader: Storage) -> None:

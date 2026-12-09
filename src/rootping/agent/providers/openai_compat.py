@@ -14,8 +14,10 @@ Unterschiede zu Claude, die dieses Modul ausgleicht:
 - Werkzeug-Eingaben kommen als JSON-Text. Unlesbares JSON geht als Fehler an
   das Modell zurück, statt die Diagnose abzubrechen.
 - Das Schema der Antwort steht immer auch im System-Prompt, denn nicht jedes
-  Modell kann ``response_format = json_schema``. Geprüft wird die Antwort in
-  jedem Fall mit Pydantic.
+  Modell kann ``response_format = json_schema``, und manche Dienste (z. B.
+  Groq) erlauben es nicht zusammen mit Werkzeugen. Lehnt ein Dienst die
+  Anfrage deshalb ab (HTTP 400), fragt das Modul einmal ohne
+  ``response_format`` nach. Geprüft wird die Antwort in jedem Fall mit Pydantic.
 - Gratis-Stufen haben enge Limits. Bei HTTP 429 (oder 503) wartet das Modul
   so lange, wie der Dienst in ``Retry-After`` sagt (sonst 10, 20, 40 … s) und
   versucht es bis zu :data:`MAX_RETRIES` Mal erneut.
@@ -213,7 +215,8 @@ class OpenAICompatibleProvider:
         }
         if self.preset.effort:
             request["reasoning_effort"] = _EFFORT[self.settings.effort]
-        match self.settings.response_format:
+        response_format = self.settings.response_format if self.preset.json_with_tools else "none"
+        match response_format:
             case "json_schema":
                 request["response_format"] = {
                     "type": "json_schema",
@@ -252,6 +255,8 @@ class OpenAICompatibleChat:
         label: Name des Anbieters für Meldungen.
         sleep: Warten vor einer Wiederholung.
         waited_seconds: Wie lange insgesamt wegen Limits gewartet wurde.
+        json_mode_dropped: Ob der Dienst ``response_format`` abgelehnt hat und
+            ohne weitergefragt wird.
     """
 
     transport: Transport
@@ -263,6 +268,7 @@ class OpenAICompatibleChat:
     label: str
     sleep: Callable[[float], None] = time.sleep
     waited_seconds: float = field(default=0.0)
+    json_mode_dropped: bool = field(default=False)
 
     def send(self, *, force_answer: bool) -> Turn:
         """Stellt die nächste Anfrage; ``force_answer`` setzt ``tool_choice = none``."""
@@ -304,7 +310,7 @@ class OpenAICompatibleChat:
     def _post(self, body: dict[str, Any]) -> dict[str, Any]:
         """Schickt die Anfrage; wartet bei 429/503 und versucht es erneut."""
         data = json.dumps(body).encode()
-        for attempt in range(MAX_RETRIES + 1):
+        for attempt in range(MAX_RETRIES + 2):  # +1 für den Versuch ohne JSON-Modus
             try:
                 response = self.transport(self.url, data, self.headers, self.timeout)
             except OSError as err:
@@ -315,6 +321,15 @@ class OpenAICompatibleChat:
                 wait = _retry_after(response, attempt)
                 self.waited_seconds += wait
                 self.sleep(wait)
+                continue
+            if response.status == 400 and "response_format" in body:
+                # Manche Dienste (z. B. Groq) erlauben JSON-Modus nicht zusammen mit
+                # Werkzeugen. Dann ohne response_format weiter, für den Rest des
+                # Gesprächs: Das Schema steht ohnehin im System-Prompt.
+                self.request.pop("response_format", None)
+                self.json_mode_dropped = True
+                body = {k: v for k, v in body.items() if k != "response_format"}
+                data = json.dumps(body).encode()
                 continue
             if response.status >= 400:
                 raise ProviderError(_status_text(self.label, response))
