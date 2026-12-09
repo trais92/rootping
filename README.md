@@ -48,7 +48,7 @@ Entwickelt wird mit Python 3.15 (`.python-version`), unterstützt wird ab 3.14. 
 | Weboberfläche, Lese-Werkzeuge | [docs/weboberflaeche.md](docs/weboberflaeche.md), [docs/werkzeuge.md](docs/werkzeuge.md) |
 | Störungen erkennen, Regel-Diagnose | [docs/erkennung.md](docs/erkennung.md), [docs/diagnose.md](docs/diagnose.md) |
 | KI-Agent (Anbieter, Werkzeuge, Kosten) | [docs/agent.md](docs/agent.md) |
-| Störungslabor (netem, Demo, Docker) | [docs/labor.md](docs/labor.md) |
+| Störungslabor (netem, Demo, Docker) | [docs/labor.md](docs/labor.md), Ergebnis: [docs/ergebnisse/labor-baseline-v1.md](docs/ergebnisse/labor-baseline-v1.md) |
 | Auswertung KI gegen Regeln | [docs/auswertung.md](docs/auswertung.md) |
 | Konfiguration | [docs/konfiguration.md](docs/konfiguration.md), [config.example.toml](config.example.toml) |
 | Datenbank | [docs/datenmodell.md](docs/datenmodell.md) |

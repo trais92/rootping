@@ -30,7 +30,7 @@ Folge: Labor aus Linux-Netzwerk-Namespaces ohne root statt Docker Compose ([ADR-
 | 3 | Hilfsdienste ohne Installation | DNS-Server und DNS-Weiterleitung mit `dnspython`, Upload-Last per TCP (`lab/dnsserver.py`, `lab/traffic.py`) |
 | 4 | 14 Szenarien als Daten | `lab/scenarios.py`, Test hält sie gleich mit der Tabelle in diagnose.md; inklusive Filter „nur ICMP vom Router“ (11), Aussetzer (10), Bufferbloat (13) |
 | 5 | Laborlauf | `rootping lab run`: Netz aufbauen, `rootping run` im Client, vorher/Störung/nachher, eigene Datenbank, `lab_runs` (Migration 004), ohne root |
-| 6 | Prüfung und Vorschau | `rootping lab check` (Aufbau, Ping, DNS, netem, Filter), `rootping lab summary` (Treffer, Erkennungszeit, Fehlalarme) |
+| 6 | Prüfung und Vorschau | `rootping lab check` (Aufbau, Ping, DNS, netem, Filter), `rootping lab summary` (Treffer, Erkennungszeit, Fehlalarme), `rootping lab report` (Tabelle pro Szenario, Konfusionsmatrix, Markdown) |
 | 7 | Für alle ausprobierbar | `rootping lab demo` (Simulation, Sekunden, jedes System), `lab/Dockerfile` (echtes netem unter Windows mit Docker Desktop) |
 | 8 | Nachweis | Workflow `labor.yml`: Labor und Docker-Image auf einem Ubuntu-Runner ohne root |
 | 9 | Doku | labor.md, ADR-016, Datenmodell, Diagnose, Projektplan, Architektur, README, diese Seite |
@@ -50,12 +50,16 @@ Folge: Labor aus Linux-Netzwerk-Namespaces ohne root statt Docker Compose ([ADR-
 - [x] Die 14 Szenarien im Code entsprechen der Tabelle in diagnose.md (Test).
 - [x] `rootping lab demo` läuft unter Windows und Linux ohne zusätzliche Programme.
 - [x] Workflow `labor.yml` grün: Labor ohne root, zwei kurze Läufe richtig zugeordnet, Labor im Docker-Container.
-- [ ] `rootping lab check` auf einem Windows-Rechner in WSL2 oder mit Docker Desktop erfolgreich.
-- [ ] Git-Tag `baseline-v1` gesetzt, bevor der erste vollständige Laborlauf startet.
+- [x] `rootping lab check` auf einem Windows-Rechner in WSL2 erfolgreich (08.12.2026: alle Schritte OK, netem 100 ms → 100,2 ms; kurzer Lauf `provider_latenz` richtig nach 20 s).
+- [x] Git-Tag `baseline-v1` gesetzt (auf den Merge des Labors), bevor der erste vollständige Laborlauf startet.
 
 ## Definition of Done
 
 Wie im [Projektplan](../projektplan.md#8-arbeitsweise): Akzeptanzkriterien erfüllt, Tests für neue Logik, CI grün auf Windows und Linux, Docstrings und Doku aktualisiert, keine fest verdrahteten Werte (Phasen als Optionen, Netz und Szenarien als Tabellen), keine echten Netzwerkdaten im Repo, per Pull Request gemergt.
+
+## Ergebnis der Laborläufe (08.12.2026)
+
+42 echte Laborläufe mit `baseline-v1` (14 Szenarien × 3, netem in WSL2, etwa 5,5 Stunden): **Regeln 33 von 42 richtig, 0 Fehlalarme.** Die 3 Fehlschläge sind systematisch und genau die vorab erwarteten (Szenarien 9, 11, 14). Bericht: [ergebnisse/labor-baseline-v1.md](../ergebnisse/labor-baseline-v1.md).
 
 ## Zwischenstand
 

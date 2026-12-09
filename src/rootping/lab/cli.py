@@ -6,12 +6,15 @@
 - ``rootping lab summary [ordner]``: Vorschau, ob Regeln und Agent richtig lagen (nur lesend).
 - ``rootping lab agent [ordner]``: der KI-Agent diagnostiziert die Laborläufe,
   nur mit lesenden Werkzeugen (``docs/agent.md``, ADR-014).
+- ``rootping lab report [ordner]``: Bericht über alle Läufe als Markdown: Tabelle
+  pro Szenario und Konfusionsmatrix der Regeln (nur lesend).
 - ``rootping lab demo [szenario …]``: dieselben Szenarien simuliert, in Sekunden,
   auf jedem Rechner (auch Windows ohne WSL).
 
 ``check`` und ``run`` laufen nur unter Linux, unter Windows in WSL2. Sie starten
 sich selbst in eigenen Namespaces neu (``runner.enter_namespaces``); deshalb
-sind sie ohne root möglich. ``list``, ``demo``, ``summary`` und ``agent`` laufen überall.
+sind sie ohne root möglich. ``list``, ``demo``, ``summary``, ``report`` und ``agent``
+laufen überall.
 """
 
 import sys
@@ -20,9 +23,10 @@ from typing import Annotated
 
 import typer
 
-from rootping.lab import runner, scenarios, sim, summary
+from rootping.lab import report, runner, scenarios, sim, summary
 from rootping.lab.check import run_check
 from rootping.lab.topology import LabError, check_tools
+from rootping.timeutil import utc_now
 
 lab_app = typer.Typer(
     help="Störungslabor: echte Störungen mit netem, nur unter Linux/WSL2 (docs/labor.md).",
@@ -156,6 +160,28 @@ def demo(
     typer.echo(f"\nTreffer der Regeln: {hits} von {len(results)} (Simulation, Ordner {out})")
     typer.echo(f"KI-Agent dazu (kostet Geld): rootping lab agent {out}")
     typer.echo("Echte Störungen mit netem: rootping lab run (Linux/WSL2), siehe docs/labor.md.")
+
+
+@lab_app.command("report")
+def show_report(
+    folder: Annotated[Path, typer.Argument(help="Ordner mit Laborläufen.")] = DEFAULT_OUT,
+    output: Annotated[
+        Path | None,
+        typer.Option(
+            "--output", "-o", help="Bericht zusätzlich in diese Markdown-Datei schreiben."
+        ),
+    ] = None,
+) -> None:
+    """Bericht über alle Läufe eines Ordners: pro Szenario und Konfusionsmatrix (nur lesend)."""
+    if not folder.is_dir():
+        typer.echo(f"Ordner nicht gefunden: {folder}", err=True)
+        raise typer.Exit(code=1)
+    text = report.markdown(summary.summarize_folder(folder), utc_now(), str(folder))
+    typer.echo(text)
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(text, encoding="utf-8")
+        typer.echo(f"Gespeichert: {output}")
 
 
 @lab_app.command("summary")
