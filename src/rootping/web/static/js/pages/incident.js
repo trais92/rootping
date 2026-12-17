@@ -7,7 +7,7 @@
 import * as api from "../api.js";
 import { card, h, kv, table } from "../dom.js";
 import {
-  END_REASONS, EVENTS, LAYERS, RULES, SOURCES, STATES, clock, duration, incidentBadge, label, layerBadge,
+  END_REASONS, EVENTS, LAYERS, PROBES, RULES, SOURCES, STATES, clock, duration, incidentBadge, label, layerBadge,
   localizeTimes, ms, num, pct, share, stream, time, violationText,
 } from "../format.js";
 import { link, update } from "../state.js";
@@ -230,8 +230,8 @@ function worstRoundsTable(ids, roundsById, goTo) {
   const rows = ids.map((id) => roundsById.get(id)).filter(Boolean)
     .sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts))
     .map((m) => h("tr", null,
-    h("td.nowrap.mono", null, clock(m.ts)),
-    h("td", null, stream(m.probe, m.target)),
+    h("td.nowrap", null, clock(m.ts)),
+    h("td.stream-cell", null, h("div", null, label(PROBES, m.probe)), h("div.small.muted", null, m.target)),
     valueCell(m, "latency_ms", ms(m.latency_ms)),
     valueCell(m, "max_ms", ms(m.max_ms)),
     valueCell(m, "loss_pct", pct(m.loss_pct)),
@@ -248,6 +248,42 @@ function worstRoundsTable(ids, roundsById, goTo) {
   ];
 }
 
+/** Letzte Fehlermeldung des Agenten je Störung (überlebt das Neuzeichnen der Seite). */
+const agentErrors = new Map();
+
+/**
+ * Platzhalter der KI-Diagnose mit Knopf "Run AI diagnosis".
+ * Der Agent braucht 10 bis 60 Sekunden; solange pausiert die Live-Aktualisierung
+ * (body[data-busy]), danach wird die Seite neu gezeichnet.
+ */
+function agentPlaceholder(title, incidentId) {
+  const status = h("p.small.muted", null, "Checks the incident layer by layer with an AI model (provider and key: Settings).");
+  const button = h("button.primary", { type: "button" }, agentErrors.has(incidentId) ? "Try again" : "Run AI diagnosis");
+  const showError = (message) => status.replaceChildren(h("span.error", null, message), " ",
+    h("a", { href: link("settings") }, "Settings →"));
+  if (agentErrors.has(incidentId)) showError(agentErrors.get(incidentId));
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    document.body.dataset.busy = "1";
+    button.replaceChildren(h("span.spinner"), " AI agent is investigating …");
+    status.textContent = "Reading the measurements and measuring live. This can take up to a minute.";
+    try {
+      await api.runAgent(incidentId);
+      agentErrors.delete(incidentId);
+      delete document.body.dataset.busy;
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    } catch (err) {
+      agentErrors.set(incidentId, err.message); // bleibt nach der Live-Aktualisierung sichtbar
+      delete document.body.dataset.busy;
+      button.disabled = false;
+      button.replaceChildren("Try again");
+      showError(err.message);
+    }
+  });
+  return h("section.card.diagnosis.missing", null, h("h3", null, title),
+    h("p.muted", null, "No AI diagnosis for this incident yet."), button, status);
+}
+
 /**
  * Karte einer Diagnose; ohne Diagnose ein Platzhalter, der sagt, was fehlt.
  * Regeln: Text und Schritte kommen aus ruleExplanation, Belege als Tabelle der
@@ -255,10 +291,9 @@ function worstRoundsTable(ids, roundsById, goTo) {
  */
 function diagnosisCard(source, diagnosis, view) {
   const title = label(SOURCES, source);
+  if (!diagnosis && source === "agent") return agentPlaceholder(title, view.incidentId);
   if (!diagnosis) {
-    const text = source === "agent"
-      ? "No AI diagnosis yet. The AI agent is not connected yet; its diagnoses appear here automatically as soon as it writes to the diagnoses table (source agent)."
-      : "No diagnosis from this source for this incident yet (e.g. because it has only just started).";
+    const text = "No diagnosis from this source for this incident yet (e.g. because it has only just started).";
     return h("section.card.diagnosis.missing", null, h("h3", null, title), h("p.muted", null, text));
   }
   const d = diagnosis;
@@ -267,10 +302,17 @@ function diagnosisCard(source, diagnosis, view) {
   const [cause, steps] = isRules
     ? ruleExplanation(d.layer, view.streams, view.rules, view.vpn)
     : [d.cause, String(d.recommendation || "").split("\n").map((t) => t.trim()).filter(Boolean)];
+  const cited = d.evidence.map((e) => e.measurement_id).filter(Boolean);
+  // KI: Befunde als Liste (Text des Modells, Zeiten in Ortszeit), darunter die genannten
+  // Runden in derselben Tabelle wie bei den Regeln.
   const evidence = isRules
-    ? worstRoundsTable(d.evidence.map((e) => e.measurement_id).filter(Boolean), view.roundsById, goTo)
-    : d.evidence.length ? h("ul.small.evidence", null, d.evidence.map((e) => h("li", null, localizeTimes(e.note),
-      e.measurement_id ? [" ", h("a", { href: "#", onclick: goTo(e.measurement_id) }, `round #${e.measurement_id}`)] : null))) : null;
+    ? worstRoundsTable(cited, view.roundsById, goTo)
+    : d.evidence.length ? [
+      h("ul.findings", null, d.evidence.map((e) => h("li", null,
+        h("span", null, localizeTimes(e.note)),
+        e.measurement_id ? h("a.round-ref", { href: "#", onclick: goTo(e.measurement_id) }, `#${e.measurement_id}`) : null))),
+      cited.length ? [h("h3", null, "Rounds cited"), worstRoundsTable(cited, view.roundsById, goTo)] : null,
+    ] : null;
   const confidenceNote = isRules
     ? "Share of anomalous rounds in the stream that decided the cause. It shows how clear the signal was, not a probability."
     : "As stated by the source.";
@@ -278,6 +320,8 @@ function diagnosisCard(source, diagnosis, view) {
   if (d.model) meta.push(`model ${d.model}`);
   if (d.tokens_in !== null || d.tokens_out !== null) meta.push(`tokens ${d.tokens_in ?? "?"} → ${d.tokens_out ?? "?"}`);
   if (d.cost_usd !== null) meta.push(`cost ${num(d.cost_usd, 4)} $`);
+  const calls = d.details?.tool_calls;
+  if (Array.isArray(calls)) meta.push(`${calls.length} tool call${calls.length === 1 ? "" : "s"}`);
   return h("section.card.diagnosis", null,
     h("div.card-head", null, h("h3", { style: { margin: 0 } }, title), layerBadge(d.layer),
       d.other_layers.length ? h("span.small.muted", null, `also: ${d.other_layers.map((l) => label(LAYERS, l)).join(", ")}`) : null),
@@ -342,7 +386,7 @@ export async function render(ctx) {
   const to = Date.parse(inc.trigger?.detected_ts ?? inc.start_ts) + (rules.window_after_seconds ?? 60) * 1000;
   const ruleRounds = all.items.filter((m) => Date.parse(m.ts) >= from && Date.parse(m.ts) <= to);
   const streams = summarize(ruleRounds, detail.context?.id ?? null);
-  const view = { streams, rules, vpn: detail.context?.vpn || "", roundsById: new Map(all.items.map((m) => [m.id, m])) };
+  const view = { incidentId: id, streams, rules, vpn: detail.context?.vpn || "", roundsById: new Map(all.items.map((m) => [m.id, m])) };
   root.append(card("What the measurements show",
     `the rounds the rules looked at: ${clock(new Date(from).toISOString())} to ${clock(new Date(to).toISOString())} (${num(rules.window_before_seconds ?? 30, 0)} s before the start to ${num(rules.window_after_seconds ?? 60, 0)} s after detection)`,
     measurementsView(streams, rules, latest("rules") ? [LEVEL_OF[latest("rules").layer]].filter(Boolean) : named)));

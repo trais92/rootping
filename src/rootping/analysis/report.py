@@ -109,6 +109,38 @@ def diagnosis_lines(d: Diagnosis, *, details: bool = False) -> list[str]:
     return lines
 
 
+def diagnosis_report(d: Diagnosis) -> list[str]:
+    """Ausführliche Diagnose für ``rootping diagnose``: Ergebnis, Schritte, Belege, Kosten."""
+    other = (
+        f" (dazu: {', '.join(layer.value for layer in d.other_layers)})" if d.other_layers else ""
+    )
+    certainty = f"{d.confidence:.2f}" if d.confidence is not None else "–"
+    lines = [
+        f"Diagnose #{d.id} von {d.source.value}, {local(d.created_ts)}",
+        f"  Ergebnis:   {d.layer.value}{other}, Sicherheit {certainty}",
+        f"  Ursache:    {d.cause}",
+        "  Schritte:",
+    ]
+    steps = [s.strip() for s in d.recommendation.split("\n") if s.strip()]
+    lines += [f"    {i}. {step}" for i, step in enumerate(steps, start=1)]
+    if d.evidence:
+        lines.append("  Belege:")
+        for e in d.evidence:
+            ref = f" (Runde #{e['measurement_id']})" if e.get("measurement_id") else ""
+            lines.append(f"    - {e.get('note')}{ref}")
+    if d.model:
+        cost = f"{d.cost_usd:.4f} $" if d.cost_usd is not None else "unbekannt"
+        lines.append(
+            f"  Modell {d.model}, Tokens {d.tokens_in} → {d.tokens_out}, Kosten {cost}, "
+            f"Dauer {d.duration_ms / 1000:.1f} s"
+        )
+        calls = d.details.get("tool_calls", [])
+        if calls:
+            names = ", ".join(str(c.get("name")) for c in calls)
+            lines.append(f"  Werkzeuge ({len(calls)}): {names}")
+    return lines
+
+
 def _place(storage: Storage) -> str:
     """Beschreibt Gerät und Netz der letzten Messung, z. B. für Daten vom Laptop."""
     [row] = storage.recent_measurements(limit=1)

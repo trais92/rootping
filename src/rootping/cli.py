@@ -11,15 +11,22 @@ Befehle:
   nachspielen, z. B. um neue Schwellen auszuprobieren (nur lesend, speichert nichts).
 - ``rootping web``: lokale Weboberfläche mit Verlauf, Störungen und Diagnosen
   starten (nur lesend, ``docs/weboberflaeche.md``).
+- ``rootping start``: Messdienst und Weboberfläche zusammen starten und den Browser
+  öffnen; Standard beim Doppelklick auf ``rootping.exe`` (``docs/windows-exe.md``).
+- ``rootping diagnose <störung>``: Diagnosen einer Störung zeigen; mit
+  ``--agent`` diagnostiziert der KI-Agent sie und speichert das Ergebnis
+  (``docs/agent.md``).
 - ``rootping lab …``: Störungslabor mit netem (nur Linux/WSL2), Befehle in
   ``rootping/lab/cli.py`` (``docs/labor.md``).
 
 Die CLI enthält keine Logik, sie ruft nur ``config``, ``service``, ``platform``,
-``analysis`` und ``web`` auf. Ausgaben an den Menschen gehen über ``typer.echo``.
+``analysis``, ``agent`` und ``web`` auf. Ausgaben an den Menschen gehen über ``typer.echo``.
 """
 
 import asyncio
 import logging
+import threading
+import time
 import webbrowser
 from collections.abc import Sequence
 from pathlib import Path
@@ -27,7 +34,8 @@ from typing import Annotated
 
 import typer
 
-from rootping import __version__, platform
+from rootping import __version__, launcher, platform
+from rootping.agent import keystore
 from rootping.analysis import report
 from rootping.analysis.engine import MemorySink, Notice
 from rootping.config import ConfigError, Settings, default_config_path, load_settings
@@ -62,9 +70,14 @@ CHECK_ECHOES = 3
 
 
 def _load(config: Path | None) -> Settings:
-    """Lädt die Konfiguration oder beendet mit einer verständlichen Meldung (Exit-Code 2)."""
+    """Lädt die Konfiguration oder beendet mit einer verständlichen Meldung (Exit-Code 2).
+
+    Anbieter und Schlüssel aus der Seite „Settings“ der Weboberfläche kommen
+    dazu (``agent/keystore.py``).
+    """
     try:
-        return load_settings(config)
+        settings = load_settings(config)
+        return settings.model_copy(update={"agent": keystore.apply(settings.agent)})
     except ConfigError as err:
         typer.echo(f"Fehler in der Konfiguration:\n{err}", err=True)
         raise typer.Exit(code=2) from err
@@ -313,6 +326,156 @@ def web(
         typer.echo("Beendet.")
     finally:
         server.server_close()
+
+
+def _wait_forever() -> None:
+    """Wartet bis Strg+C (kurze Schritte: Windows unterbricht ein langes ``wait()`` nicht)."""
+    while True:
+        time.sleep(0.5)
+
+
+@app.command()
+def start(
+    config: ConfigOption = None,
+    browser: Annotated[
+        bool, typer.Option("--browser/--no-browser", help="Browser automatisch öffnen.")
+    ] = True,
+    verbose: Annotated[bool, typer.Option("--verbose", "-v", help="Mehr Details.")] = False,
+) -> None:
+    """Startet Messdienst und Weboberfläche zusammen und öffnet den Browser.
+
+    Läuft schon ein Messdienst (frische Messungen in der Datenbank), wird nur
+    die Oberfläche gestartet. Ist der Port belegt, wird der nächste genommen.
+    Beenden mit Strg+C oder durch Schließen des Fensters.
+    """
+    settings = _load(config)
+    log_file = setup_logging("start", verbose=verbose)
+    typer.echo(f"RootPing {__version__}")
+    typer.echo(f"Datenbank: {settings.database_path()}")
+    try:
+        server = launcher.start_web(settings)
+    except OSError as err:
+        typer.echo(f"Kein freier Port ab {settings.web.port} ({err.strerror}).", err=True)
+        raise typer.Exit(code=1) from err
+    url = launcher.web_url(server)
+    threading.Thread(target=server.serve_forever, name="web", daemon=True).start()
+    typer.echo(f"Weboberfläche: {url}")
+    typer.echo(f"Log-Datei: {log_file}. Beenden mit Strg+C.")
+    if browser:
+        webbrowser.open(url)
+
+    running = launcher.measurement_running(
+        settings.database_path(), utc_now(), launcher.fresh_limit(settings)
+    )
+    problem = None if running else platform.ping_permission_problem()
+    try:
+        if running:
+            typer.echo("Messdienst läuft bereits, hier wird nur die Oberfläche angezeigt.")
+            _wait_forever()
+        elif problem:
+            typer.echo(f"Messen nicht möglich: {problem}", err=True)
+            typer.echo("Die Oberfläche zeigt die vorhandenen Messungen.")
+            _wait_forever()
+        else:
+            typer.echo("Messdienst gestartet. Erste Werte nach etwa 10 Sekunden.")
+            asyncio.run(run_service(settings, on_notice=_print_notice))
+    except KeyboardInterrupt:
+        typer.echo("Beendet.")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+DatabaseOption = Annotated[
+    Path | None,
+    typer.Option(
+        "--database", "--db", help="Andere Datenbank als in der Konfiguration, z. B. ein Laborlauf."
+    ),
+]
+
+
+@app.command()
+def diagnose(
+    incident: Annotated[int, typer.Argument(help="Nummer der Störung (siehe 'status' oder Web).")],
+    agent: Annotated[
+        bool, typer.Option("--agent", help="Den KI-Agenten diagnostizieren lassen.")
+    ] = False,
+    provider: Annotated[
+        str | None,
+        typer.Option(help="Anderer Anbieter als [agent] provider: deepseek, gemini, groq, …"),
+    ] = None,
+    model: Annotated[str | None, typer.Option(help="Anderes Modell als [agent] model.")] = None,
+    live: Annotated[
+        bool,
+        typer.Option("--live/--no-live", help="Darf der Agent jetzt nachmessen (Ping, DNS)?"),
+    ] = True,
+    database: DatabaseOption = None,
+    config: ConfigOption = None,
+) -> None:
+    """Zeigt die Diagnosen einer Störung; mit --agent diagnostiziert der KI-Agent sie.
+
+    Der Agent liest die gespeicherten Messungen mit denselben Werkzeugen wie die
+    Weboberfläche, kann (mit --live) Router, Internet-Ziele und DNS jetzt
+    nachmessen und speichert seine Diagnose neben der Regel-Diagnose. Braucht
+    einen Schlüssel des Anbieters (Standard: DeepSeek, kostenpflichtig, etwa
+    1 bis 2 Cent pro Diagnose), siehe docs/agent.md.
+    """
+    settings = _load(config)
+    if database is not None:
+        settings = settings.model_copy(update={"database": database})
+    path = settings.database_path()
+    if agent:
+        _run_agent(settings, path, incident, provider=provider, model=model, live=live)
+    with _open_read_only(settings) as storage:
+        diagnoses = storage.diagnoses(incident) if storage.has_incident_tables() else []
+        found = storage.incident(incident) if storage.has_incident_tables() else None
+        if found is None:
+            typer.echo(f"Störung #{incident} gibt es in {path} nicht.", err=True)
+            raise typer.Exit(code=1)
+        typer.echo(report.incident_line(found, utc_now()))
+    if not diagnoses:
+        typer.echo("Noch keine Diagnose.")
+    for d in diagnoses if not agent else diagnoses[-1:]:
+        typer.echo("")
+        for line in report.diagnosis_report(d):
+            typer.echo(line)
+
+
+def _run_agent(
+    settings: Settings,
+    path: Path,
+    incident: int,
+    *,
+    provider: str | None,
+    model: str | None,
+    live: bool,
+) -> None:
+    """Lässt den Agenten diagnostizieren und speichert; beendet bei Fehlern mit Meldung."""
+    # Erst hier importiert: Die übrigen Befehle brauchen den Agenten nicht.
+    from rootping.agent import providers
+    from rootping.agent.loop import AgentError
+    from rootping.agent.runs import diagnose_and_save
+
+    if not path.is_file():
+        typer.echo(f"Keine Datenbank unter {path}.", err=True)
+        raise typer.Exit(code=1)
+    setup_logging("diagnose")
+    try:
+        agent = providers.select(settings.agent, provider, model)
+        settings = settings.model_copy(update={"agent": agent})
+        typer.echo(
+            f"Agent diagnostiziert Störung #{incident} mit {agent.preset.label}, "
+            f"Modell {agent.resolved_model()} …"
+        )
+        chosen = providers.create_provider(agent)
+        probes = build_probes(settings) if live else []
+        diagnose_and_save(path, settings, incident, chosen, probes=probes)
+    except providers.ProviderError as err:
+        typer.echo(f"Diagnose nicht möglich: {err}", err=True)
+        raise typer.Exit(code=1) from err
+    except AgentError as err:
+        typer.echo(f"Diagnose fehlgeschlagen: {err}", err=True)
+        raise typer.Exit(code=1) from err
 
 
 @app.callback()

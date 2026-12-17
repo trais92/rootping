@@ -95,8 +95,8 @@ def _check_page(limit: int, offset: int) -> None:
 # --- Umwandeln in Ausgabemodelle -------------------------------------------------
 
 
-def _violation(v: Violation) -> ViolationOut:
-    """Wandelt eine Schwellen-Verletzung in das Ausgabemodell um."""
+def violation_out(v: Violation) -> ViolationOut:
+    """Wandelt eine Schwellen-Verletzung in das Ausgabemodell um (auch für ``tools.live``)."""
     return ViolationOut(metric=v.metric, value=v.value, threshold=v.threshold, text=describe(v))
 
 
@@ -116,7 +116,7 @@ def _measurement(m: Measurement, thresholds: ThresholdsSettings) -> MeasurementO
         error=m.error,
         context_id=m.context_id,
         assessment=state.value,
-        violations=[_violation(v) for v in found],
+        violations=[violation_out(v) for v in found],
     )
 
 
@@ -138,6 +138,7 @@ def _diagnosis(d: Diagnosis) -> DiagnosisOut:
         cost_usd=d.cost_usd,
         duration_ms=d.duration_ms,
         created_ts=d.created_ts,
+        details=d.details,
     )
 
 
@@ -764,4 +765,5 @@ __all__ = [
     "get_stream_stats",
     "list_incidents",
     "list_network_contexts",
+    "violation_out",
 ]

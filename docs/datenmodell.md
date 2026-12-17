@@ -147,6 +147,9 @@ Pro Netzwerk-Kontext ist höchstens eine Störung gleichzeitig offen ([erkennung
 | `cost_usd` | REAL, leer erlaubt | 0.004 | Nur Agent: Kosten |
 | `duration_ms` | INTEGER | 3200 | Dauer der Diagnose |
 | `created_ts` | TEXT | | Zeitpunkt |
+| `details` | TEXT (JSON), Standard `{}` | `{"prompt_version": "agent-v1", "tool_calls": [...]}` | Seit Migration 005. Nur Agent: Prompt-Version, Modus, Effort, ausgeliefertes Modell, SDK-Version, Werkzeugaufrufe, Tokens nach Art, nicht belegte Belege ([agent.md](agent.md#was-gespeichert-wird)). Die Regeln lassen es leer |
+
+`tokens_in` zählt beim Agenten alle Eingabe-Tokens, auch die aus dem Prompt-Cache; die Aufteilung steht in `details.usage`. Auswerten lässt sich `details` direkt in SQLite, z. B. `json_extract(details, '$.prompt_version')`.
 
 ### `lab_runs`
 

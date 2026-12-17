@@ -28,7 +28,7 @@ Oben stehen Gerät, eigene IP, Router und VPN der neuesten Messung, die Zeit der
 
 | Seite (Adresse) | Was man dort findet | Woher die Daten kommen |
 |---|---|---|
-| **Overview** (`#/overview`) | Kacheln (Messreihen unauffällig, Anteil auffälliger Runden in der letzten Stunde, Störungen, gespeicherte Runden), Stand je Messreihe mit Begründung und **Zustandsstreifen** (jede Runde der letzten Stunde ein Strich, rot = auffällig; bei sehr vielen Runden gewinnt je Strich der schlechteste Zustand), Gerät und Netz, letzte Störungen mit Diagnose je Quelle, Diagramme der letzten Stunde. Banner bei offener Störung oder wenn keine Messungen mehr ankommen. | `get_overview`, `get_series` |
+| **Overview** (`#/overview`) | Kopf mit Gesamturteil (✓ alles gut, ▲ auffällig oder offene Störung, ? keine aktuellen Messungen) und der Kette Router → Internet → DNS mit dem Zustand und der Antwortzeit der letzten Runde. Darunter Kacheln (Messreihen unauffällig, Anteil auffälliger Runden in der letzten Stunde, Störungen, gespeicherte Runden), Stand je Messreihe mit Begründung und **Zustandsstreifen** (jede Runde der letzten Stunde ein Strich, rot = auffällig; bei sehr vielen Runden gewinnt je Strich der schlechteste Zustand), Gerät und Netz, letzte Störungen mit Diagnose je Quelle, Diagramme der letzten Stunde. Banner bei offener Störung oder wenn keine Messungen mehr ankommen. | `get_overview`, `get_series` |
 | **History** (`#/history`) | Sieben Diagramme: Router (Mittel und Spitze), Internet (Mittel je Ziel), Spitzen, Paketverlust, Jitter, DNS je Server, fehlgeschlagene Runden. Schwellen als rote gestrichelte Linien, Störungen als rote Bänder, Messlücken, Netzwechsel und Start/Stopp als graue Linien. Bereich mit der Maus ziehen = vergrößern (die Daten werden dann feiner nachgeladen). | `get_series` |
 | **Stats** (`#/stats`) | Für Online-Spiele: Anteil der Zeit ohne Schwellen-Überschreitung je Internet-Ziel („Gaming-ready“), Lag-Spitzen pro Stunde, je Messreihe p50/p95/p99, Spitzen, Verlust, Jitter. Heatmap „When does it lag?“ nach Wochentag und Uhrzeit (Ortszeit) mit Summe je Stunde. Höchstens 31 Tage. | `get_stream_stats`, `get_heatmap` |
 | **Incidents** (`#/incidents`) | Alle Störungen mit Dauer, Status, Auslöser und auslösenden Werten, Diagnose der Regeln und des KI-Agenten nebeneinander und ob beide übereinstimmen. Filter nach Status, Schicht und Messart. | `list_incidents` |
@@ -38,7 +38,7 @@ Oben stehen Gerät, eigene IP, Router und VPN der neuesten Messung, die Zeit der
 | **Evaluation** (`#/evaluation`) | Regeln gegen KI: Anzahl Diagnosen je Schicht und Quelle, wie viele Störungen beide diagnostiziert haben, Übereinstimmung, Vergleich je Störung. Platzhalter für die Labor-Auswertung (Sprint 6). | `compare_diagnoses` |
 | **Settings** (`#/settings`) | Schwellen, Störungserkennung, Regel-Diagnose, Probes und `[web]`, wie sie gerade gelten. Nur Anzeige. | Konfiguration |
 
-**KI-Diagnosen** gibt es noch nicht. Die Oberfläche ist darauf vorbereitet: Regeln (`source = 'rules'`) und Agent (`source = 'agent'`) stehen in derselben Tabelle `diagnoses`. Sobald der Agent schreibt, füllen sich die Spalte „AI agent“, die rechte Karte auf der Detailseite und die Seite „Evaluation“ ohne Änderung an der Oberfläche.
+**KI-Diagnosen** (seit Sprint 5) entstehen mit `rootping diagnose ID --agent` oder `rootping lab agent` ([agent.md](agent.md)); die Oberfläche startet den Agenten nicht selbst, sie bleibt nur lesend. Regeln (`source = 'rules'`) und Agent (`source = 'agent'`) stehen in derselben Tabelle `diagnoses`. Gibt es eine Agent-Diagnose, füllen sich die Spalte „AI agent“, die rechte Karte auf der Detailseite (mit Modell, Tokens, Kosten und Zahl der Werkzeugaufrufe; bei mehreren die neueste) und die Seite „Evaluation“. Ohne Diagnose nennt die Karte den passenden Befehl.
 
 Bewertungen (✓/▲) werden wie bei `rootping status` mit den **aktuellen** Schwellen berechnet. Nach einer Änderung in `config.toml` und einem Neustart von `rootping web` gelten die neuen Schwellen auch für alte Messungen. Störungen und Diagnosen dagegen sind gespeichert und ändern sich dadurch nicht.
 
@@ -115,3 +115,15 @@ Die Schnittstelle eignet sich auch zum schnellen Nachsehen ohne Oberfläche, z. 
 - `tests/test_web.py`: alle Routen, Fehlerfälle, Host-Prüfung, Pfade außerhalb von `static/`, ein echter Server für die Kopfzeilen.
 - `tests/test_cli.py`: `rootping web` startet und meldet einen belegten Port.
 - Die Oberfläche selbst wird von Hand geprüft: `rootping web` gegen eine Datenbank mit Störungen, jede Seite einmal hell und dunkel, einmal schmal (Handy-Breite).
+
+## KI-Agent in der Oberfläche
+
+Die Oberfläche ist nur lesend, mit einer Ausnahme für den KI-Agenten ([agent.md](agent.md)):
+
+| Schnittstelle | Zweck |
+|---|---|
+| `GET /api/agent` | Anbieter zur Auswahl, gewählter Anbieter, ob ein Schlüssel hinterlegt ist (nur die letzten vier Zeichen) |
+| `POST /api/agent` | Anbieter wählen und Schlüssel speichern (`agent-keys.json` im Benutzerprofil) |
+| `POST /api/incidents/<id>/agent` | Agent diagnostiziert die Störung und speichert das Ergebnis; höchstens ein Auftrag gleichzeitig |
+
+Beide `POST` verlangen JSON und den Kopf `X-RootPing: 1`. Eine fremde Webseite kann so einen Kopf nur nach einer CORS-Vorabfrage senden, die der Server nicht beantwortet; zusammen mit der Host-Prüfung kann also keine andere Seite Schlüssel ändern oder das Kontingent verbrauchen. Während der Agent arbeitet, pausiert die Live-Aktualisierung der Seite.
