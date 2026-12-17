@@ -23,6 +23,26 @@ function section(obj) {
 }
 
 /**
+ * Kleines Info-Fenster: was ein API-Schlüssel ist und was eine KI-Diagnose kostet.
+ * Zahlen: DeepSeek-Preise vom 17.12.2026, eine Diagnose braucht rund 60 000 Tokens
+ * (docs/agent.md, Abschnitt „Kosten“).
+ */
+function costInfo() {
+  const dialog = h("dialog.info-dialog", { "aria-labelledby": "cost-info-title" },
+    h("h2", { id: "cost-info-title" }, "API keys and costs"),
+    h("ul", null,
+      h("li", null, h("b", null, "API key: "), "a password for the AI provider. Create an account there, top up a little credit, create a key and paste it here."),
+      h("li", null, h("b", null, "Cost (DeepSeek): "), "about 1–2 cents per AI diagnosis, a lab run with 14 incidents about 20–30 cents."),
+      h("li", null, h("b", null, "Limit: "), "at most $2 per day ([agent] daily_budget_usd in config.toml)."),
+      h("li", null, h("b", null, "Free tiers "), "(Gemini, Groq) are selectable, but run out after one or two diagnoses."),
+      h("li", null, "The rule diagnosis is always free and needs no key.")),
+    h("form", { method: "dialog" }, h("button.primary", null, "OK")));
+  const open = h("button.link-button", { type: "button" }, "ⓘ API keys & costs");
+  open.addEventListener("click", () => dialog.showModal());
+  return [open, dialog];
+}
+
+/**
  * Karte "AI agent": Anbieter aus einer Liste wählen, Schlüssel eingeben, speichern.
  * Der Server gibt den Schlüssel nie zurück, nur "hinterlegt" und die letzten Zeichen.
  */
@@ -71,9 +91,9 @@ function agentCard(state) {
   });
 
   return card("AI agent", "which AI model diagnoses incidents",
-    form, info, status,
+    form, h("div.agent-info", null, info, ...costInfo()), status,
     h("p.small.muted", null, "The key is stored only on this computer, in your user profile (agent-keys.json next to config.toml), never in the project. ",
-      "An environment variable such as GEMINI_API_KEY also works and takes precedence."));
+      "An environment variable such as DEEPSEEK_API_KEY also works and takes precedence."));
 }
 
 export async function render() {

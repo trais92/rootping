@@ -402,7 +402,7 @@ def diagnose(
     ] = False,
     provider: Annotated[
         str | None,
-        typer.Option(help="Anderer Anbieter als [agent] provider: gemini, mistral, groq, …"),
+        typer.Option(help="Anderer Anbieter als [agent] provider: deepseek, gemini, groq, …"),
     ] = None,
     model: Annotated[str | None, typer.Option(help="Anderes Modell als [agent] model.")] = None,
     live: Annotated[
@@ -417,7 +417,8 @@ def diagnose(
     Der Agent liest die gespeicherten Messungen mit denselben Werkzeugen wie die
     Weboberfläche, kann (mit --live) Router, Internet-Ziele und DNS jetzt
     nachmessen und speichert seine Diagnose neben der Regel-Diagnose. Braucht
-    einen Schlüssel des Anbieters (Standard: Gemini, kostenlos), siehe docs/agent.md.
+    einen Schlüssel des Anbieters (Standard: DeepSeek, kostenpflichtig, etwa
+    1 bis 2 Cent pro Diagnose), siehe docs/agent.md.
     """
     settings = _load(config)
     if database is not None:

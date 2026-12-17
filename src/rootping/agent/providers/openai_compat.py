@@ -1,4 +1,4 @@
-"""OpenAI-kompatible Anbieter: Gemini, Mistral, Groq, OpenRouter, Ollama (ADR-018).
+"""OpenAI-kompatible Anbieter: DeepSeek, Gemini, Mistral, Groq, OpenRouter, Ollama (ADR-018).
 
 Diese Dienste bieten dieselbe Schnittstelle „Chat Completions“ an
 (``POST {base_url}/chat/completions``). RootPing spricht sie direkt mit der
@@ -440,6 +440,8 @@ def _usage(usage: dict[str, Any]) -> TokenUsage:
     prompt = int(usage.get("prompt_tokens") or 0)
     details = usage.get("prompt_tokens_details") or {}
     cached = int(details.get("cached_tokens") or 0) if isinstance(details, dict) else 0
+    # DeepSeek meldet den Cache-Anteil in einem eigenen Feld.
+    cached = cached or int(usage.get("prompt_cache_hit_tokens") or 0)
     return TokenUsage(
         input=max(prompt - cached, 0),
         cache_read=cached,

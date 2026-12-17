@@ -1,12 +1,13 @@
 """Anbieter von Sprachmodellen für den Agenten (ADR-018).
 
 Welcher Anbieter benutzt wird, steht in ``[agent] provider`` (oder
-``--provider``). Standard ist Gemini (kostenlos). Zur Auswahl:
+``--provider``). Standard ist DeepSeek (günstig, kostenpflichtig). Zur Auswahl:
 
 =============  ===========================================  =====================
 Anbieter       Schnittstelle                                Schlüssel
 =============  ===========================================  =====================
-``gemini``     OpenAI-kompatibel (``openai_compat.py``)      ``GEMINI_API_KEY``
+``deepseek``   OpenAI-kompatibel (``openai_compat.py``)      ``DEEPSEEK_API_KEY``
+``gemini``     OpenAI-kompatibel                             ``GEMINI_API_KEY``
 ``mistral``    OpenAI-kompatibel                             ``MISTRAL_API_KEY``
 ``groq``       OpenAI-kompatibel                             ``GROQ_API_KEY``
 ``openrouter`` OpenAI-kompatibel                             ``OPENROUTER_API_KEY``

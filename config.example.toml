@@ -103,12 +103,13 @@ refresh_seconds  = 10           # so oft lädt die Oberfläche neue Daten (0 = n
 max_points       = 600          # höchstens so viele Punkte pro Linie im Verlauf
 
 # KI-Agent ("rootping diagnose --agent", "rootping lab agent", docs/agent.md).
-# Braucht einen API-Schlüssel in der Umgebungsvariable ANTHROPIC_API_KEY.
+# Braucht einen API-Schlüssel des Anbieters (Seite „Settings“ oder Umgebungsvariable).
 [agent]
-# Anbieter: gemini (Standard, kostenlos), mistral, groq, openrouter, ollama (lokal),
-# anthropic (Claude, kostenpflichtig). Schlüssel kommt aus einer Umgebungsvariable,
-# z. B. GEMINI_API_KEY; Übersicht in docs/agent.md, Abschnitt „Anbieter“.
-provider         = "gemini"
+# Anbieter: deepseek (Standard, etwa 1 bis 2 Cent pro Diagnose), gemini, groq,
+# openrouter (Gratis-Stufen, Limits zu knapp für mehr als ein, zwei Diagnosen),
+# mistral, ollama (lokal), anthropic (Claude). Schlüssel z. B. DEEPSEEK_API_KEY;
+# Übersicht in docs/agent.md, Abschnitt „Anbieter“.
+provider         = "deepseek"
 model            = ""                 # leer = Standardmodell des Anbieters
 base_url         = ""                 # leer = Adresse des Anbieters (z. B. Ollama auf anderem Rechner)
 api_key_env      = ""                 # leer = Umgebungsvariable des Anbieters
@@ -121,9 +122,15 @@ max_rows         = 100                # höchstens so viele Messrunden pro Werkz
 daily_budget_usd = 2.0                # höchstens so viele US-Dollar pro Tag (0 = kein Limit)
 eval_budget_usd  = 5.0                # höchstens so viele US-Dollar pro Laborauswertung (0 = kein Limit)
 
-# Preise in US-Dollar pro Million Tokens (Anthropic, Stand 08.12.2026). Für ein
+# Preise in US-Dollar pro Million Tokens (Anthropic, Stand 08.12.2026; DeepSeek, Stand 17.12.2026). Für ein
 # Modell ohne Eintrag (z. B. Gratis-Stufen) werden keine Kosten berechnet und die
 # Budgets greifen nicht.
+[agent.prices.deepseek-flash]
+input       = 0.3    # Hauptzeit; nachts und am Wochenende die Hälfte
+output      = 1.2
+cache_write = 0.3    # DeepSeek berechnet Cache-Schreiben nicht extra
+cache_read  = 0.006
+
 [agent.prices.claude-opus-5-5]
 input       = 4.0
 output      = 20.0

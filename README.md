@@ -25,10 +25,10 @@ uv run rootping web     # nur die Weboberfläche im Browser: Verlauf, Störungen
 uv run rootping lab demo   # Störungslabor simuliert: 14 Szenarien in Sekunden, auch unter Windows
 ```
 
-KI-Diagnose, standardmäßig kostenlos über Google Gemini (Schlüssel von [aistudio.google.com/apikey](https://aistudio.google.com/apikey); andere Anbieter wie Mistral, Groq, Ollama oder Claude: [docs/agent.md](docs/agent.md#anbieter)):
+KI-Diagnose, standardmäßig über DeepSeek (kostenpflichtig, etwa 1 bis 2 Cent pro Diagnose; Schlüssel von [platform.deepseek.com](https://platform.deepseek.com/api_keys) oder in der Weboberfläche unter „Settings“; andere Anbieter wie Gemini, Groq, Ollama oder Claude: [docs/agent.md](docs/agent.md#anbieter)):
 
 ```bash
-export GEMINI_API_KEY=…              # Windows: $env:GEMINI_API_KEY = "…"
+export DEEPSEEK_API_KEY=…            # Windows: $env:DEEPSEEK_API_KEY = "…"
 uv run rootping diagnose 7 --agent   # Störung 7 vom Agenten diagnostizieren lassen
 uv run rootping lab agent            # Agent über alle Demo-Läufe, danach: uv run rootping lab summary
 ```

@@ -20,6 +20,7 @@ from rootping.agent.loop import LIMIT_NOTE, AgentError, diagnose
 from rootping.agent.providers.openai_compat import (
     HttpResponse,
     OpenAICompatibleProvider,
+    _usage,
     portable_schema,
     tool_definitions,
 )
@@ -363,12 +364,17 @@ def test_connection_error(reader: Storage) -> None:
 # --- Auswahl und Zugangsdaten ------------------------------------------------------
 
 
-def test_default_provider_is_free() -> None:
+def test_default_provider_is_deepseek_with_prices() -> None:
     agent = AgentSettings()
-    assert agent.provider == "gemini"
-    assert agent.preset.free
-    assert agent.resolved_model() == "gemini-3.8-flash"
+    assert agent.provider == "deepseek"
+    assert not agent.preset.free
+    assert agent.resolved_model() == "deepseek-flash"
+    # Preis hinterlegt, damit Kosten und Tagesbudget greifen.
+    assert "deepseek-flash" in agent.prices
     assert agent.effective_max_rows == 30
+    gemini = AgentSettings(provider="gemini")
+    assert gemini.preset.free
+    assert gemini.resolved_model() == "gemini-3.8-flash"
     groq = AgentSettings(provider="groq")
     assert (groq.effective_max_rows, groq.effective_max_tokens) == (15, 2048)
 
@@ -441,10 +447,16 @@ def test_cli_diagnose_with_groq(
 def test_cli_diagnose_without_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, restore_logging: None
 ) -> None:
-    monkeypatch.delenv("GEMINI_API_KEY")
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     scenario = scenarios.find(["dns_aus"])[0]
     path = sim.run_demo(scenario, tmp_path, runner.Phases(), seed=1)
     result = cli_runner.invoke(cli.app, ["diagnose", "1", "--agent", "--db", str(path)])
     assert result.exit_code == 1
-    assert "GEMINI_API_KEY" in result.output
-    assert "aistudio.google.com" in result.output
+    assert "DEEPSEEK_API_KEY" in result.output
+    assert "platform.deepseek.com" in result.output
+
+
+def test_usage_reads_deepseek_cache_field() -> None:
+    """DeepSeek meldet Cache-Treffer als ``prompt_cache_hit_tokens``."""
+    usage = _usage({"prompt_tokens": 1000, "prompt_cache_hit_tokens": 800, "completion_tokens": 50})
+    assert (usage.input, usage.cache_read, usage.output) == (200, 800, 50)

@@ -1,31 +1,33 @@
 # KI-Agent: Störungen mit einem Sprachmodell diagnostizieren
 
-> Stand 08.12.2026 · Code: `src/rootping/agent/`, Anbieter: `src/rootping/agent/providers/`, Live-Werkzeuge: `src/rootping/tools/live.py` · Entscheidungen: [ADR-008](adr/008-agent-mit-messages-api.md), [ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md), [ADR-017](adr/017-agent-erste-nachricht-und-antwort.md), [ADR-018](adr/018-anbieter-waehlbar-standard-kostenlos.md)
+> Stand 17.12.2026 · Code: `src/rootping/agent/`, Anbieter: `src/rootping/agent/providers/`, Live-Werkzeuge: `src/rootping/tools/live.py` · Entscheidungen: [ADR-008](adr/008-agent-mit-messages-api.md), [ADR-014](adr/014-agent-werkzeuge-nur-lesend-in-der-auswertung.md), [ADR-017](adr/017-agent-erste-nachricht-und-antwort.md), [ADR-018](adr/018-anbieter-waehlbar-standard-kostenlos.md)
 
 Bei einer Störung grenzt ein KI-Agent die Ursache Schicht für Schicht ein. Er liest die gespeicherten Messungen mit denselben Werkzeugen wie die Weboberfläche, kann im Betrieb Router, Internet-Ziele und DNS nachmessen und schreibt seine Diagnose in dieselbe Tabelle wie die Regel-Baseline (`diagnoses`, Spalte `source = agent`). Die Weboberfläche zeigt beide Diagnosen nebeneinander.
 
-Das Sprachmodell dahinter ist wählbar. Standard ist ein **kostenloser** Anbieter (Google Gemini), sodass jeder RootPing ohne Bezahlung ausprobieren kann.
+Das Sprachmodell dahinter ist wählbar. Standard ist **DeepSeek**: kostenpflichtig, aber mit etwa 1 bis 2 Cent pro Diagnose sehr günstig und ohne die engen Limits der Gratis-Stufen. Die Gratis-Stufen (Gemini, Groq, OpenRouter) bleiben wählbar, reichen aber nur für ein, zwei Diagnosen ([Kosten und Limits](#kosten-und-limits)). Die Regel-Diagnose ist immer kostenlos.
 
 ## Anbieter
 
 | `provider` | Kosten | Schlüssel (Umgebungsvariable) | Standardmodell | Bemerkung |
 |---|---|---|---|---|
-| `gemini` (**Standard**) | gratis für Flash-Modelle, ohne Karte | `GEMINI_API_KEY`, von [aistudio.google.com](https://aistudio.google.com/apikey) | `gemini-3.8-flash` | Limits je Projekt (im AI Studio); in der EU kein Training, sonst schon |
+| `gemini` | gratis für Flash-Modelle, ohne Karte; Kontingent nach etwa einer Diagnose erschöpft | `GEMINI_API_KEY`, von [aistudio.google.com](https://aistudio.google.com/apikey) | `gemini-3.8-flash` | Limits je Projekt (im AI Studio); in der EU kein Training, sonst schon |
 | `mistral` | kostenpflichtig (Guthaben oder Abo); der kostenlose Modus enthält seit Ende 2026 keine API mehr (HTTP 402) | `MISTRAL_API_KEY`, von [console.mistral.ai](https://console.mistral.ai/api-keys) | `mistral-small-latest` | |
-| `deepseek` | kostenpflichtig, sehr günstig (Guthaben aufladen; eine Diagnose ≈ 1 Cent) | `DEEPSEEK_API_KEY`, von [platform.deepseek.com](https://platform.deepseek.com/api_keys) | `deepseek-flash` | Werkzeugaufrufe ja; Preise nachts (UTC) günstiger |
+| `deepseek` (**Standard**) | kostenpflichtig, sehr günstig (Guthaben aufladen; eine Diagnose ≈ 1 bis 2 Cent) | `DEEPSEEK_API_KEY`, von [platform.deepseek.com](https://platform.deepseek.com/api_keys) | `deepseek-flash` | Werkzeugaufrufe ja; Preise nachts (UTC) günstiger |
 | `groq` | gratis, ohne Karte | `GROQ_API_KEY`, von [console.groq.com/keys](https://console.groq.com/keys) | `openai/gpt-oss-120b` | Gratis: 30 Anfragen/min, 1.000/Tag, aber nur **8.000 Tokens pro Minute** (eine Anfrage samt Antwortlänge darf nicht größer sein) und 200.000/Tag; reicht nur für kurze Diagnosen mit wenigen Werkzeugaufrufen. Keine Nutzung zum Training |
 | `openrouter` | gratis für Modelle mit `:free` | `OPENROUTER_API_KEY`, von [openrouter.ai/keys](https://openrouter.ai/keys) | – (`model` setzen) | 50 Anfragen/Tag ohne Guthaben; Training je nach Modell |
 | `ollama` | gratis, lokal | keiner | – (`model` setzen) | läuft auf dem eigenen Rechner, nichts verlässt ihn; braucht einen kräftigen PC, kleine Modelle diagnostizieren schwächer |
 | `anthropic` | kostenpflichtig (Guthaben in der Claude Console) | `ANTHROPIC_API_KEY` oder `ant auth login` | `claude-opus-5-5` | Maßstab der Auswertung (Entscheidung E6); Prompt-Caching |
 
-Stand der Limits und Bedingungen: 08.12.2026, Quellen in [ADR-018](adr/018-anbieter-waehlbar-standard-kostenlos.md). Gratis-Stufen ändern sich ohne Ankündigung. Ohne hinterlegte Zahlung kann ein Gratis-Schlüssel nichts kosten; schlimmstenfalls meldet der Dienst „Limit erreicht“.
+Stand der Limits und Bedingungen: 08.12.2026 (DeepSeek: 17.12.2026), Quellen in [ADR-018](adr/018-anbieter-waehlbar-standard-kostenlos.md). Gratis-Stufen ändern sich ohne Ankündigung. Ohne hinterlegte Zahlung kann ein Gratis-Schlüssel nichts kosten; schlimmstenfalls meldet der Dienst „Limit erreicht“.
 
-**Einrichten (Beispiel Gemini):** Im Google AI Studio „Create API key“ wählen (keine Abrechnung einrichten, dann bleibt es gratis), dann in die Umgebungsvariable:
+**Einrichten (Standard DeepSeek):** Auf [platform.deepseek.com](https://platform.deepseek.com) ein Konto anlegen, unter „Top up“ etwas Guthaben aufladen (wenige Dollar reichen für Hunderte Diagnosen), unter „API keys“ einen Schlüssel erzeugen. Dann entweder in der Weboberfläche hinterlegen (unten) oder in die Umgebungsvariable:
 
-- Windows (PowerShell, aktuelle Sitzung): `$env:GEMINI_API_KEY = "…"`; dauerhaft: `setx GEMINI_API_KEY "…"` und ein neues Fenster öffnen.
-- Linux: `export GEMINI_API_KEY=…`
+- Windows (PowerShell, aktuelle Sitzung): `$env:DEEPSEEK_API_KEY = "…"`; dauerhaft: `setx DEEPSEEK_API_KEY "…"` und ein neues Fenster öffnen.
+- Linux: `export DEEPSEEK_API_KEY=…`
 
-**Ohne Befehle (Weboberfläche):** Unter „Settings“ → „AI agent“ den Anbieter aus der Liste wählen, den Schlüssel einfügen und „Save“ drücken. RootPing speichert beides in `agent-keys.json` im Benutzerprofil neben `config.toml` (nie im Repository) und gibt den Schlüssel nie an die Oberfläche zurück. Danach in einer Störung „Run AI diagnosis“ drücken. Eine gesetzte Umgebungsvariable hat Vorrang vor der Datei. Code: `agent/keystore.py`, Schnittstellen in `web/server.py`.
+**Gratis ausprobieren (Gemini):** Im Google AI Studio „Create API key“ wählen (keine Abrechnung einrichten, dann bleibt es gratis), `GEMINI_API_KEY` setzen und `provider = "gemini"` wählen. Das Kontingent reicht für etwa eine Diagnose am Tag.
+
+**Ohne Befehle (Weboberfläche):** Unter „Settings“ → „AI agent“ den Anbieter aus der Liste wählen, den Schlüssel einfügen und „Save“ drücken. RootPing speichert beides in `agent-keys.json` im Benutzerprofil neben `config.toml` (nie im Repository) und gibt den Schlüssel nie an die Oberfläche zurück. Danach in einer Störung „Run AI diagnosis“ drücken. Der Link „ⓘ API keys & costs“ neben dem Schlüssel erklärt in einem kleinen Fenster, was ein API-Schlüssel ist und was eine Diagnose kostet. Eine gesetzte Umgebungsvariable hat Vorrang vor der Datei. Code: `agent/keystore.py`, Schnittstellen in `web/server.py`.
 
 Anderer Anbieter: `provider = "mistral"` unter `[agent]` in `config.toml` oder einmalig `--provider mistral`. Der Schlüssel gehört nie in `config.toml` oder ins Repository. Fehlt er, sagt RootPing vor der ersten Anfrage, welche Variable fehlt und wo es einen Schlüssel gibt.
 
@@ -139,21 +141,23 @@ Alle Werte stehen unter `[agent]` in der Konfiguration ([konfiguration.md](konfi
 
 | Einstellung | Standard | Wirkung |
 |---|---|---|
-| `provider` | `gemini` | Anbieter (Tabelle oben) |
+| `provider` | `deepseek` | Anbieter (Tabelle oben) |
 | `model` | leer | Modell; leer = Standardmodell des Anbieters |
 | `base_url`, `api_key_env` | leer | andere Adresse bzw. Umgebungsvariable (z. B. Ollama auf einem anderen Rechner) |
 | `response_format` | `json_schema` | `json_object` oder `none` für Modelle, die kein Schema können. Groq erlaubt JSON-Modus nicht zusammen mit Werkzeugen; dort steht das Schema nur im System-Prompt. Lehnt ein anderer Dienst die Kombination ab (HTTP 400), fragt RootPing einmal ohne nach |
 | `effort` | `high` | Gründlichkeit; eine Diagnose wägt mehrere Messreihen ab |
 | `max_tool_calls` | 12 | danach muss der Agent antworten |
-| `max_rows` | 100 | Runden je Aufruf von `get_measurements` (bei Gemini, Mistral, OpenRouter höchstens 30, bei Groq 15, wegen der Token-Kontingente) |
+| `max_rows` | 100 | Runden je Aufruf von `get_measurements` (bei DeepSeek, Gemini, Mistral, OpenRouter höchstens 30, bei Groq 15, wegen Token-Kontingenten und Kosten) |
 | `max_tokens` | 16000 | Ausgabe-Tokens je Anfrage (bei Groq höchstens 2048) |
 | `daily_budget_usd` | 2.0 | `rootping diagnose` fragt die API nicht mehr, wenn heute schon so viel ausgegeben wurde (Summe `cost_usd` in der Datenbank) |
 | `eval_budget_usd` | 5.0 | `rootping lab agent` hört auf, bevor die nächste Diagnose den Betrag überschreiten würde |
-| `prices` | Claude-Preise vom 08.12.2026 | US-Dollar pro Million Tokens, getrennt nach Eingabe, Cache schreiben, Cache lesen, Ausgabe. Ohne Eintrag (Gratis-Stufen) keine Kosten und keine Budgets |
+| `prices` | Claude-Preise vom 08.12.2026, DeepSeek vom 17.12.2026 | US-Dollar pro Million Tokens, getrennt nach Eingabe, Cache schreiben, Cache lesen, Ausgabe. Ohne Eintrag (Gratis-Stufen) keine Kosten und keine Budgets |
 
 **Limits der Gratis-Stufen:** Meldet ein Dienst „zu viele Anfragen“ (HTTP 429) oder „überlastet“ (503), wartet RootPing so lange, wie der Dienst sagt (sonst 10, 20, 40 … Sekunden, höchstens 2 Minuten) und versucht es bis zu viermal erneut. Zeitüberschreitungen werden zweimal wiederholt. Ist das Tageskontingent erreicht, scheitert die Diagnose mit der vollständigen Meldung des Dienstes; `lab agent` endet nach drei Fehlern in Folge und macht beim nächsten Aufruf weiter.
 
 **Wie weit Gratis-Kontingente reichen:** Eine Diagnose mit sechs Werkzeugaufrufen brauchte im ersten echten Lauf (Gemini, 09.12.2026) rund 60.000 Eingabe-Tokens, weil jede Anfrage den bisherigen Verlauf mitschickt. Danach war das Gratis-Kontingent erschöpft. Ein Vergleich über alle Demo-Läufe braucht mit einer Gratis-Stufe deshalb mehrere Tage (`lab agent` täglich neu starten) oder eine Stufe mit Abrechnung. Seitdem liefern Werkzeuge bei Gemini, Mistral und OpenRouter höchstens 30 Messrunden je Aufruf (bei Groq 15).
+
+**Was eine Diagnose mit DeepSeek kostet:** rund 60.000 Eingabe- und einige Tausend Ausgabe-Tokens. Bei 0,30 US-Dollar pro Million Eingabe-Tokens und 1,20 pro Million Ausgabe-Tokens (Hauptzeit, `deepseek-flash`, Stand 17.12.2026; nachts und am Wochenende die Hälfte) sind das etwa 1 bis 2 Cent, ein Labor-Lauf über 14 Störungen etwa 20 bis 30 Cent. RootPing rechnet mit den Preisen der Hauptzeit, schätzt also eher zu hoch; `daily_budget_usd` begrenzt die Ausgaben.
 
 **Prompt-Caching (Claude):** Jede Anfrage setzt `cache_control` (automatisches Caching). Ab der zweiten Anfrage einer Diagnose kommen System-Prompt, Werkzeuge und Verlauf aus dem Cache und kosten bei Opus 5.5 und Sonnet 5.5 nur 5 % des normalen Preises. Ob das wirkt, zeigt `details.usage.cache_read`.
 

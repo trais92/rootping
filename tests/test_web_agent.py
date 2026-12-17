@@ -117,7 +117,7 @@ def test_run_agent_without_key_explains_what_is_missing(tmp_path: Path, provider
     app = make_app(db, tmp_path / "keys.json")
     response = post(app, "/api/incidents/1/agent", {"live": False})
     assert response.status == HTTPStatus.BAD_REQUEST
-    assert "GEMINI_API_KEY" in json.loads(response.body)["error"]
+    assert "DEEPSEEK_API_KEY" in json.loads(response.body)["error"]
 
 
 def test_run_agent_saves_a_diagnosis(

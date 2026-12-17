@@ -98,7 +98,7 @@ PRESETS: dict[str, ProviderPreset] = {
         effort=False,
         key_url="https://platform.deepseek.com/api_keys",
         # Kein Gratis-Kontingent, aber sehr günstig (Guthaben aufladen): eine
-        # Diagnose mit rund 60 000 Tokens kostet etwa einen Cent (Stand 12/2026).
+        # Diagnose mit rund 60 000 Tokens kostet etwa 1 bis 2 Cent (Stand 12/2026).
         free=False,
         max_rows=30,
     ),
@@ -131,12 +131,14 @@ PRESETS: dict[str, ProviderPreset] = {
         free=False,
     ),
 }
-"""Anbieter mit Adresse, Schlüssel und Standardmodell (Stand 08.12.2026).
+"""Anbieter mit Adresse, Schlüssel und Standardmodell (Stand 17.12.2026).
 
-Standard ist Gemini (Flash-Modelle gratis, ohne Karte und Handynummer, in der
-EU keine Nutzung der Daten zum Training). Groq war zuerst Standard, erlaubt
-gratis aber nur 8 000 Tokens pro Minute; eine Anfrage des Agenten ist größer
-(Labor-Lauf am 09.12.2026).
+Standard ist DeepSeek: kostenpflichtig, aber etwa 1 bis 2 Cent pro Diagnose,
+und ohne die engen Limits der Gratis-Stufen. Die Gratis-Stufen reichten in
+den Labor-Läufen am 09.12.2026 nicht: Groq erlaubt 8 000 Tokens pro Minute
+(eine Anfrage des Agenten ist größer), Gemini war nach einer Diagnose
+erschöpft, Mistral hat im kostenlosen Modus keine API mehr. Sie bleiben
+wählbar (ADR-018).
 
 Modellnamen ändern sich; das Standardmodell lässt sich mit ``[agent] model``
 oder ``--model`` überschreiben. OpenRouter und Ollama haben kein Standardmodell,
@@ -166,8 +168,11 @@ DEFAULT_PRICES: dict[str, ModelPrice] = {
     "claude-opus-5-5": ModelPrice(input=4.0, output=20.0, cache_write=5.0, cache_read=0.2),
     "claude-sonnet-5-5": ModelPrice(input=2.0, output=10.0, cache_write=2.5, cache_read=0.1),
     "claude-haiku-5-5": ModelPrice(input=0.1, output=0.5, cache_write=0.125, cache_read=0.01),
+    # DeepSeek berechnet keinen Cache-Schreibzugriff; Preise der Hauptzeit (teurer als nachts).
+    "deepseek-flash": ModelPrice(input=0.3, output=1.2, cache_write=0.3, cache_read=0.006),
 }
-"""Preisliste von Anthropic, abgerufen am 08.12.2026 (platform.claude.com, „Pricing“).
+"""Preisliste von Anthropic, abgerufen am 08.12.2026 (platform.claude.com, „Pricing“),
+und von DeepSeek, abgerufen am 17.12.2026 (api-docs.deepseek.com, „Models & Pricing“).
 
 Haiku 5.5: Preise für Anfragen bis 100 000 Tokens; größere Anfragen kommen
 bei RootPing nicht vor.
@@ -178,8 +183,8 @@ class AgentSettings(BaseModel):
     """Abschnitt ``[agent]``: Anbieter, Modell, Grenzen und Kosten des KI-Agenten.
 
     Attributes:
-        provider: Anbieter (:data:`PRESETS`). Standard ist Gemini, weil es dort
-            eine kostenlose Stufe mit Werkzeugen und genug Tokens gibt (ADR-018).
+        provider: Anbieter (:data:`PRESETS`). Standard ist DeepSeek: günstig und
+            ohne enge Limits; die Gratis-Stufen reichen für den Agenten nicht (ADR-018).
         model: Modell-ID beim Anbieter; leer = Standardmodell des Anbieters.
         base_url: Andere Adresse der OpenAI-kompatiblen Schnittstelle (z. B.
             Ollama auf einem anderen Rechner); leer = Adresse des Anbieters.
@@ -206,7 +211,7 @@ class AgentSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    provider: ProviderName = "gemini"
+    provider: ProviderName = "deepseek"
     model: str = ""
     base_url: str = ""
     api_key_env: str = ""

@@ -207,7 +207,7 @@ def agent(
     folder: Annotated[Path, typer.Argument(help="Ordner mit Laborläufen.")] = DEFAULT_OUT / "demo",
     provider: Annotated[
         str | None,
-        typer.Option(help="Anderer Anbieter als [agent] provider: gemini, mistral, groq, …"),
+        typer.Option(help="Anderer Anbieter als [agent] provider: deepseek, gemini, groq, …"),
     ] = None,
     model: Annotated[
         list[str] | None,
@@ -228,7 +228,8 @@ def agent(
     Szenario (ADR-014). Jede Diagnose wird in der Datenbank des Laufs gespeichert;
     schon vorhandene zählen mit, ein abgebrochener Lauf macht beim nächsten Aufruf
     weiter, auch nach einem Tageslimit der Gratis-Stufe. Braucht einen Schlüssel
-    des Anbieters (Standard: Gemini, kostenlos), siehe docs/agent.md.
+    des Anbieters (Standard: DeepSeek, kostenpflichtig, etwa 1 bis 2 Cent pro
+    Diagnose), siehe docs/agent.md.
     """
     # Erst hier importiert: Die übrigen Laborbefehle brauchen den Agenten nicht.
     from rootping.agent import providers
