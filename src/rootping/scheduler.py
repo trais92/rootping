@@ -30,6 +30,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable, Sequence
+from datetime import datetime
 from typing import Any
 
 from rootping import platform
@@ -42,6 +43,9 @@ log = logging.getLogger(__name__)
 
 type ResultCallback = Callable[[Sequence[ProbeResult]], None]
 """Wird nach jeder gespeicherten Runde aufgerufen, z. B. für die Ausgabe in der Konsole."""
+
+type EventCallback = Callable[[str, dict[str, Any] | None], None]
+"""Wird nach jedem gespeicherten Ereignis aufgerufen (Typ und Zusatzangaben), z. B. fürs Logbuch."""
 
 CLOCK_CHECK_PERIOD_S = 1.0
 """Wie oft der Wächter die Wanduhr prüft (Sekunden)."""
@@ -62,6 +66,7 @@ class Scheduler:
         route: Callable[[], NetworkContext | None] | None = None,
         wall_clock: Callable[[], float] = time.time,
         on_results: ResultCallback | None = None,
+        on_event: EventCallback | None = None,
     ) -> None:
         """Bereitet den Messdienst vor; gestartet wird er mit :meth:`run`.
 
@@ -73,6 +78,7 @@ class Scheduler:
                 :func:`rootping.platform.current_network`. Nur Tests ändern sie.
             wall_clock: Wanduhr in Sekunden; nur Tests ändern sie.
             on_results: Optionaler Aufruf nach jeder gespeicherten Runde.
+            on_event: Optionaler Aufruf nach jedem gespeicherten Ereignis.
         """
         self._probes = list(probes)
         self._storage = storage
@@ -80,6 +86,7 @@ class Scheduler:
         self._route = route or platform.current_network
         self._wall_clock = wall_clock
         self._on_results = on_results
+        self._on_event = on_event
         self._context: object = _NOT_CHECKED
         self._context_id: int | None = None
 
@@ -90,7 +97,7 @@ class Scheduler:
             rounds: Nur für Tests und ``rootping run --rounds``: Nach so vielen
                 Runden pro Probe endet der Dienst. ``None`` = endlos.
         """
-        self._storage.add_event(EventType.SERVICE_START, utc_now(), None)
+        self._add_event(EventType.SERVICE_START, None)
         clock_watch = asyncio.create_task(self._watch_clock(), name="uhr-waechter")
         try:
             async with asyncio.TaskGroup() as group:
@@ -103,7 +110,7 @@ class Scheduler:
     def _record_stop(self) -> None:
         """Speichert ``service_stop``; ein Fehler dabei darf das Beenden nicht verhindern."""
         try:
-            self._storage.add_event(EventType.SERVICE_STOP, utc_now(), self._context_id)
+            self._add_event(EventType.SERVICE_STOP, self._context_id)
         except Exception:
             log.exception("Ereignis service_stop konnte nicht gespeichert werden")
 
@@ -191,15 +198,34 @@ class Scheduler:
         new_id = self._storage.context_id_for(context, now) if context else None
         if self._context is not _NOT_CHECKED:
             old = self._context if isinstance(self._context, NetworkContext) else None
-            self._storage.add_event(
+            self._add_event(
                 EventType.NETWORK_CHANGE,
-                now,
                 new_id,
                 {"from": _describe(old), "to": _describe(context)},
+                ts=now,
             )
             log.warning("Netzwechsel: %s → %s", _describe(old), _describe(context))
         self._context, self._context_id = context, new_id
         return new_id
+
+    def _add_event(
+        self,
+        kind: EventType,
+        context_id: int | None,
+        data: dict[str, Any] | None = None,
+        *,
+        ts: datetime | None = None,
+    ) -> None:
+        """Speichert ein Ereignis und meldet es an ``on_event``.
+
+        Ein Fehler in ``on_event`` wird geloggt und hält den Messdienst nicht an.
+        """
+        self._storage.add_event(kind, ts or utc_now(), context_id, data)
+        if self._on_event is not None:
+            try:
+                self._on_event(str(kind), data)
+            except Exception:
+                log.exception("Fehler beim Melden des Ereignisses %s", kind)
 
     async def _watch_clock(self) -> None:
         """Speichert ein ``gap``-Ereignis, wenn die Wanduhr ungewöhnlich weit springt.
@@ -215,9 +241,7 @@ class Scheduler:
             if now - last > self._gap_seconds:
                 gap = round(now - last, 1)
                 log.warning("Messlücke von %.0f s erkannt (Ruhezustand?)", gap)
-                self._storage.add_event(
-                    EventType.GAP, utc_now(), self._context_id, {"gap_seconds": gap}
-                )
+                self._add_event(EventType.GAP, self._context_id, {"gap_seconds": gap})
             last = now
 
 

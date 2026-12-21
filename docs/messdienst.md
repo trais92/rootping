@@ -12,7 +12,8 @@
 4. Datenbank öffnen; fehlende Migrationen werden eingespielt ([datenmodell.md](datenmodell.md)).
 5. Für jeden Eintrag in `PROBES`, der in der Konfiguration `enabled = true` hat, eine Probe erzeugen (`service.build_probes`).
 6. Störungserkennung vorbereiten (`[incidents] enabled`, Standard an): eine offen gebliebene Störung aus dem letzten Lauf beenden, fehlende Regel-Diagnosen nachholen, ab den neuesten Zeilen weiterlesen ([erkennung.md](erkennung.md#live-und-nachträglich-derselbe-code)).
-7. Scheduler starten; er speichert zuerst das Ereignis `service_start`.
+7. Netz-Logbuch `network.log` öffnen (`[journal] enabled`, Standard an) und Gerät und Schwellen hineinschreiben ([logbuch.md](logbuch.md)). Ist die Datei nicht schreibbar, wird trotzdem gemessen.
+8. Scheduler starten; er speichert zuerst das Ereignis `service_start`. Jedes gespeicherte Ereignis (Lücke, Netzwechsel) meldet er über `on_event` auch ans Logbuch.
 
 ## Was der Scheduler tut
 

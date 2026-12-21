@@ -74,6 +74,18 @@ Erklärung: [weboberflaeche.md](weboberflaeche.md). Änderungen gelten nach eine
 | `web.refresh_seconds` | 10 | so oft lädt die Oberfläche neue Daten (0 = nie automatisch, höchstens 3600) |
 | `web.max_points` | 600 | höchstens so viele Punkte pro Linie im Verlauf (50 bis 5000) |
 
+### Netz-Logbuch
+
+Erklärung: [logbuch.md](logbuch.md). Anzeigen mit `rootping log`.
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `journal.enabled` | `true` | Messdienst schreibt das Logbuch `network.log` |
+| `journal.file` | Log-Ordner des Systems | Pfad der Datei. Windows: `%LOCALAPPDATA%\rootping\Logs\network.log`, Linux: `~/.local/state/rootping/log/network.log` |
+| `journal.status_minutes` | 5 | alle so vielen Minuten eine `STATUS`-Zeile pro Messreihe (0 = nie) |
+| `journal.max_mb` | 5 | ab dieser Größe in MB beginnt eine neue Datei |
+| `journal.backups` | 5 | so viele alte Dateien (`network.log.1` …) bleiben erhalten |
+
 ### KI-Agent (seit Sprint 5)
 
 Erklärung: [agent.md](agent.md). Der Schlüssel des Anbieters kommt **nicht** aus dieser Datei, sondern aus einer Umgebungsvariable (z. B. `DEEPSEEK_API_KEY`) oder aus der Seite „Settings“ der Weboberfläche (Übersicht in [agent.md](agent.md#anbieter)).

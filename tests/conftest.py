@@ -56,6 +56,19 @@ class FakeProbe(Probe[FakeSettings]):
         return ProbeResult(self.name, target, utc_now(), ok=True, latency_ms=1.0, loss_pct=0.0)
 
 
+@pytest.fixture(autouse=True)
+def isolated_log_dir(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """Leitet den Log-Ordner (und damit ``network.log``) in einen temporären Ordner um.
+
+    So schreibt kein Test in den echten Log-Ordner des Rechners.
+    """
+    folder = tmp_path_factory.mktemp("logs")
+    monkeypatch.setattr("rootping.logsetup.default_log_dir", lambda: folder)
+    return folder
+
+
 @pytest.fixture
 def storage(tmp_path: Path) -> Iterator[Storage]:
     """Frische, migrierte Datenbank in einem temporären Ordner."""

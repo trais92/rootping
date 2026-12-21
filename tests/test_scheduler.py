@@ -109,3 +109,21 @@ async def test_results_callback_gets_each_round(storage: Storage) -> None:
 async def test_start_and_stop_of_the_service_are_recorded(storage: Storage) -> None:
     await make(storage, FakeProbe()).run(rounds=1)
     assert [e["type"] for e in storage.events()] == ["service_start", "service_stop"]
+
+
+async def test_event_callback_gets_every_saved_event(storage: Storage) -> None:
+    seen: list[str] = []
+    contexts = iter([HOME, NetworkContext("10.8.0.1", "tun0")])
+    sched = make(storage, route=lambda: next(contexts), on_event=lambda k, d: seen.append(k))
+    probe = FakeProbe(FakeSettings(targets=["x"]))
+    await sched.run_round(probe)
+    await sched.run_round(probe)
+    assert seen == ["network_change"]
+
+
+async def test_broken_event_callback_does_not_stop_measuring(storage: Storage) -> None:
+    def broken(kind: str, data: object) -> None:
+        raise RuntimeError("absichtlicher Testfehler")
+
+    await make(storage, FakeProbe(), on_event=broken).run(rounds=1)
+    assert [e["type"] for e in storage.events()] == ["service_start", "service_stop"]

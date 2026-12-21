@@ -16,6 +16,8 @@ Befehle:
 - ``rootping diagnose <störung>``: Diagnosen einer Störung zeigen; mit
   ``--agent`` diagnostiziert der KI-Agent sie und speichert das Ergebnis
   (``docs/agent.md``).
+- ``rootping log``: Pfad und letzte Zeilen des Netz-Logbuchs ``network.log``,
+  einer lesbaren Textdatei mit allen Auffälligkeiten (``docs/logbuch.md``).
 - ``rootping lab …``: Störungslabor mit netem (nur Linux/WSL2), Befehle in
   ``rootping/lab/cli.py`` (``docs/labor.md``).
 
@@ -163,6 +165,7 @@ def check(config: ConfigOption = None) -> None:
     typer.echo(f"RootPing {__version__}")
     typer.echo(f"Konfiguration: {source}")
     typer.echo(f"Datenbank:     {settings.database_path()}")
+    typer.echo(f"Netz-Logbuch:  {settings.journal.path()}")
 
     problem = platform.ping_permission_problem()
     if problem:
@@ -384,6 +387,31 @@ def start(
     finally:
         server.shutdown()
         server.server_close()
+
+
+@app.command("log")
+def show_log(
+    lines: Annotated[
+        int, typer.Option("--lines", "-n", min=0, help="So viele letzte Zeilen zeigen.")
+    ] = 30,
+    config: ConfigOption = None,
+) -> None:
+    """Zeigt Pfad und letzte Zeilen des Netz-Logbuchs (lesbare Textdatei, docs/logbuch.md).
+
+    Das Logbuch schreibt der Messdienst (``run``, ``start``). Die Datei kann man
+    in jedem Editor öffnen oder einem Sprachmodell zum Auswerten geben.
+    """
+    settings = _load(config)
+    path = settings.journal.path()
+    typer.echo(f"Netz-Logbuch: {path}")
+    if not path.is_file():
+        typer.echo("Noch keine Einträge. Das Logbuch entsteht beim ersten 'rootping run'.")
+        return
+    if lines:
+        content = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        typer.echo("")
+        for line in content[-lines:]:
+            typer.echo(line)
 
 
 DatabaseOption = Annotated[

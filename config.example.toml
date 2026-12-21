@@ -20,6 +20,15 @@
 [service]
 gap_seconds = 30   # Uhr springt weiter als so viele Sekunden → Messlücke (z. B. Ruhezustand)
 
+# Netz-Logbuch: lesbare Textdatei mit allen Auffälligkeiten, Störungen und Diagnosen
+# (docs/logbuch.md). Anzeigen: rootping log
+[journal]
+enabled        = true
+# file         = "network.log"   # leer = network.log im Log-Ordner des Betriebssystems
+status_minutes = 5      # alle 5 Minuten eine STATUS-Zeile pro Messreihe (0 = nie)
+max_mb         = 5      # ab dieser Größe beginnt eine neue Datei (network.log.1, .2 …)
+backups        = 5      # so viele alte Dateien bleiben erhalten
+
 [probes.ping_gateway]
 enabled  = true
 targets  = ["auto"]  # "auto" = Router automatisch erkennen; sonst IPv4-Adressen

@@ -27,6 +27,7 @@ from rootping.agent.settings import AgentSettings
 from rootping.analysis.anomaly import ThresholdsSettings
 from rootping.analysis.detector import IncidentSettings
 from rootping.analysis.rules import RulesSettings
+from rootping.journal import JournalSettings
 from rootping.probes.dns import DnsSettings
 from rootping.probes.ping import PingGatewaySettings, PingInternetSettings
 from rootping.web.server import WebSettings
@@ -80,6 +81,7 @@ class Settings(BaseSettings):
         rules: Zeitfenster und Grenzen der Regel-Diagnose.
         web: Adresse, Port und Aktualisierung der Weboberfläche (``rootping web``).
         agent: Modell, Grenzen und Kosten des KI-Agenten (``docs/agent.md``).
+        journal: Das lesbare Netz-Logbuch des Messdiensts (``docs/logbuch.md``).
     """
 
     model_config = SettingsConfigDict(
@@ -97,6 +99,7 @@ class Settings(BaseSettings):
     rules: RulesSettings = Field(default_factory=RulesSettings)
     web: WebSettings = Field(default_factory=WebSettings)
     agent: AgentSettings = Field(default_factory=AgentSettings)
+    journal: JournalSettings = Field(default_factory=JournalSettings)
 
     @classmethod
     def settings_customise_sources(
