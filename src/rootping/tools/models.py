@@ -71,6 +71,36 @@ class MeasurementOut(_Out):
     violations: list[ViolationOut]
 
 
+class LiveMeasurementOut(_Out):
+    """Eine Messrunde, die ein Live-Werkzeug gerade gemessen hat (nicht gespeichert).
+
+    Attributes:
+        ts: Beginn der Runde.
+        probe: Messart, z. B. ``ping_gateway``.
+        target: Ziel.
+        ok: Hat die Messung grundsätzlich funktioniert?
+        latency_ms: Mittlere Antwortzeit (Ping) bzw. Antwortzeit (DNS).
+        loss_pct: Paketverlust (nur Ping).
+        jitter_ms: Schwankung (nur Ping).
+        max_ms: Höchste Antwortzeit der Runde (nur Ping).
+        error: Fester Fehlercode oder ``None``.
+        assessment: ``clean``, ``anomalous`` oder ``unknown`` (aktuelle Schwellen).
+        violations: Was die Runde auffällig macht.
+    """
+
+    ts: datetime
+    probe: str
+    target: str
+    ok: bool
+    latency_ms: float | None
+    loss_pct: float | None
+    jitter_ms: float | None
+    max_ms: float | None
+    error: str | None
+    assessment: str
+    violations: list[ViolationOut]
+
+
 class MeasurementPage(_Out):
     """Eine Seite Messrunden, neueste zuerst.
 
@@ -156,6 +186,8 @@ class DiagnosisOut(_Out):
         cost_usd: Nur Agent: Kosten.
         duration_ms: Dauer der Diagnose.
         created_ts: Zeitpunkt der Diagnose.
+        details: Nur Agent: wie die Diagnose entstand (Werkzeugaufrufe, Tokens,
+            SDK-Version, ``docs/agent.md``); leer bei den Regeln.
     """
 
     id: int
@@ -173,6 +205,7 @@ class DiagnosisOut(_Out):
     cost_usd: float | None
     duration_ms: int
     created_ts: datetime
+    details: dict[str, Any] = {}
 
 
 class IncidentOut(_Out):

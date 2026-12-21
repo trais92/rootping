@@ -371,6 +371,14 @@ class Storage:
             result.setdefault(int(row["incident_id"]), []).append(_to_diagnosis(row))
         return result
 
+    def agent_cost_since(self, since: datetime) -> float:
+        """Summe der Kosten aller Agent-Diagnosen seit ``since`` in US-Dollar (Tagesbudget)."""
+        row = self._conn.execute(
+            "SELECT COALESCE(SUM(cost_usd), 0) FROM diagnoses WHERE source = ? AND created_ts >= ?",
+            (Source.AGENT.value, to_iso(since)),
+        ).fetchone()
+        return float(row[0])
+
     def diagnosis_counts(self) -> list[tuple[str, str, int]]:
         """Zählt Diagnosen nach Quelle und Schicht, z. B. ``("rules", "dns", 3)``."""
         rows = self._conn.execute(
@@ -548,7 +556,7 @@ class Storage:
             )
 
     def add_diagnosis(self, diagnosis: Diagnosis) -> int:
-        """Speichert eine Diagnose (von den Regeln oder, später, vom Agenten).
+        """Speichert eine Diagnose (von den Regeln oder vom Agenten).
 
         Args:
             diagnosis: Die Diagnose; ``diagnosis.id`` wird ignoriert.
@@ -561,7 +569,8 @@ class Storage:
             cursor = self._conn.execute(
                 "INSERT INTO diagnoses (incident_id, source, layer, other_layers, cause, "
                 "confidence, evidence, recommendation, model, tokens_in, tokens_out, cost_usd, "
-                "duration_ms, created_ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "duration_ms, created_ts, details) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     d.incident_id,
                     d.source.value,
@@ -577,6 +586,7 @@ class Storage:
                     d.cost_usd,
                     d.duration_ms,
                     to_iso(d.created_ts),
+                    json.dumps(d.details, ensure_ascii=False),
                 ),
             )
         return int(cursor.lastrowid or 0)
@@ -703,6 +713,9 @@ def _to_diagnosis(row: sqlite3.Row) -> Diagnosis:
         cost_usd=row["cost_usd"],
         duration_ms=row["duration_ms"],
         created_ts=from_iso(row["created_ts"]),
+        # Nur lesend geöffnete Datenbanken vor Migration 005 haben die Spalte noch nicht.
+        # sqlite3.Row prüft mit "in" die Werte, nicht die Spaltennamen, daher keys().
+        details=json.loads(row["details"]) if "details" in row.keys() else {},  # noqa: SIM118
     )
 
 
