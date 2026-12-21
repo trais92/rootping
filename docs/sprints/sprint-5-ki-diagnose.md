@@ -44,8 +44,8 @@ Seit Sprint 4 gibt es Störungen mit bekannter Ursache (Labor und Demo). Damit l
 - [x] Belege mit Messrunden, die der Agent nie gesehen hat, werden nicht gespeichert (Test).
 - [x] Ein abgebrochener `lab agent` macht beim nächsten Aufruf weiter.
 - [x] Alle Tests laufen ohne Netz und ohne API-Schlüssel; CI grün auf Windows und Linux.
-- [ ] Erster Vergleich über die 14 Demo-Läufe mit einem echten Sprachmodell (Gratis-Anbieter; Claude, sobald Guthaben da ist).
-- [ ] Git-Tag `agent-v1` gesetzt, bevor der erste echte Auswertungslauf startet.
+- [x] Erster Vergleich über die 14 Demo-Läufe mit einem echten Sprachmodell (DeepSeek, [Ergebnis](../ergebnisse/agent-v1-demo.md)).
+- [x] Git-Tag `agent-v1` gesetzt, bevor der erste echte Auswertungslauf startet (21.12.2026, Commit 5e6afde).
 
 ## Definition of Done
 
@@ -62,3 +62,4 @@ Wie im [Projektplan](../projektplan.md#8-arbeitsweise): Akzeptanzkriterien erfü
 | Erster echter Lauf (09.12.2026) | Labor-Demo auf einem Windows-Laptop: Regeln 11 von 14, keine Fehlalarme. Agent mit Groq: zuerst HTTP 400, weil Groq JSON-Modus und Werkzeuge nicht zusammen erlaubt (behoben: Schema dann nur im Prompt, sonst Nachfrage ohne `response_format`); danach HTTP 413, weil jede Anfrage (8.200 bis 11.000 Tokens samt Antwortlänge) über dem Gratis-Limit von 8.000 Tokens pro Minute liegt. Folge: Gemini wird Standard, Groq bleibt für kurze Diagnosen wählbar. |
 | Lauf mit Gemini (09.12.2026) | Erste echte KI-Diagnose: `provider_verlust` → provider, Sicherheit 0,95 (richtig; Regeln: provider, 0,50), 6 Werkzeugaufrufe, rund 60.000 Eingabe-Tokens, 11 Minuten. Danach war das Gratis-Kontingent erschöpft (HTTP 429), die übrigen Läufe folgen an weiteren Tagen. Folgen: weniger Messrunden je Werkzeugaufruf bei Gratis-Anbietern, vollständige Fehlermeldungen, Wiederholung nach Zeitüberschreitung, klarere Zählung in `lab summary`. |
 | Standard DeepSeek (17.12.2026) | Keine Gratis-Stufe trägt mehrere Diagnosen (Gemini nach einer erschöpft, Mistral ohne Gratis-API, Groq zu enge Token-Grenze). Standard daher `deepseek` (`deepseek-flash`), Preise in `DEFAULT_PRICES`, damit Kosten und Budgets greifen. In der Weboberfläche erklärt ein kleines Info-Fenster unter „Settings“ API-Schlüssel und Kosten. |
+| Erster Vergleich (21.12.2026) | Demo auf Windows mit `deepseek-flash`, Stand `agent-v1`: Regeln 11 von 14, Agent 13 von 14. Der Agent trifft zusätzlich `router_ping_langsam` und `kombiniert`; `grenzwert` verfehlen beide, weil keine Störung erkannt wird. 0,056 US-Dollar für 12 Diagnosen, 63 s. Details: [agent-v1-demo.md](../ergebnisse/agent-v1-demo.md). Offen: derselbe Vergleich auf den 42 echten Laborläufen (baseline-v1). |
