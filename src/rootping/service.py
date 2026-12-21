@@ -1,16 +1,18 @@
 """Baut den Messdienst aus der Konfiguration zusammen und startet ihn.
 
 Bindeglied zwischen CLI und den Bausteinen: Konfiguration → Probes →
-Scheduler → Speicherung → Störungserkennung. Die CLI (``cli.py``) bleibt
-dadurch dünn, und Tests können den Dienst ohne Kommandozeile starten.
+Scheduler → Speicherung → Störungserkennung → Netz-Logbuch (``journal.py``).
+Die CLI (``cli.py``) bleibt dadurch dünn, und Tests können den Dienst ohne Kommandozeile starten.
 """
 
 import logging
 from collections.abc import Callable, Sequence
 from typing import Any
 
+from rootping import platform
 from rootping.analysis.engine import Analyzer, IncidentSink, Notice
 from rootping.config import Settings
+from rootping.journal import Journal
 from rootping.probes import PROBES, Probe, ProbeResult
 from rootping.scheduler import ResultCallback, Scheduler
 from rootping.storage import Storage
@@ -92,7 +94,8 @@ async def run_service(
 
     Ist ``[incidents] enabled`` gesetzt (Standard), läuft nach jeder
     gespeicherten Runde die Störungserkennung. Ein Fehler darin wird geloggt,
-    hält aber nie die Messungen an.
+    hält aber nie die Messungen an. Ist ``[journal] enabled`` gesetzt (Standard),
+    schreibt der Dienst außerdem das lesbare Netz-Logbuch (``docs/logbuch.md``).
 
     Args:
         settings: Geprüfte Konfiguration.
@@ -104,10 +107,13 @@ async def run_service(
     if not probes:
         log.warning("Keine Probe aktiviert, nichts zu tun.")
         return
+    journal = _open_journal(settings)
     with Storage.open(settings.database_path()) as storage:
         analyzer: Analyzer | None = None
         if settings.incidents.enabled:
-            analyzer = build_analyzer(settings, storage, storage, probes, on_notice)
+            receivers = [c for c in (on_notice, journal.notice if journal else None) if c]
+            notify = _fan_out(receivers) if receivers else None
+            analyzer = build_analyzer(settings, storage, storage, probes, notify)
             analyzer.resume()
         else:
             log.info("Störungserkennung ist in der Konfiguration abgeschaltet")
@@ -115,6 +121,8 @@ async def run_service(
         def after_round(results: Sequence[ProbeResult]) -> None:
             if on_results is not None:
                 on_results(results)
+            if journal is not None:
+                _safely(journal.results, results)
             if analyzer is not None:
                 try:
                     analyzer.process_new()
@@ -122,7 +130,11 @@ async def run_service(
                     log.exception("Fehler in der Störungserkennung; die Messungen laufen weiter")
 
         scheduler = Scheduler(
-            probes, storage, gap_seconds=settings.service.gap_seconds, on_results=after_round
+            probes,
+            storage,
+            gap_seconds=settings.service.gap_seconds,
+            on_results=after_round,
+            on_event=journal.event if journal is not None else None,
         )
         try:
             await scheduler.run(rounds=rounds)
@@ -132,3 +144,57 @@ async def run_service(
                     analyzer.process_new()  # service_stop verarbeiten: offene Störung beenden
                 except Exception:
                     log.exception("Fehler in der Störungserkennung beim Beenden")
+            if journal is not None:
+                _safely(journal.stop)
+                journal.close()
+
+
+def _open_journal(settings: Settings) -> Journal | None:
+    """Öffnet das Netz-Logbuch; ohne Logbuch (abgeschaltet, nicht schreibbar) ``None``.
+
+    Ein Logbuch, das nicht geöffnet werden kann, ist kein Grund, nicht zu messen.
+    """
+    if not settings.journal.enabled:
+        return None
+    try:
+        journal = Journal(settings.journal, settings.thresholds)
+    except OSError as err:
+        log.warning("Netz-Logbuch %s nicht schreibbar: %s", settings.journal.path(), err)
+        return None
+    _safely(journal.start, _place())
+    log.info("Netz-Logbuch: %s", journal.path)
+    return journal
+
+
+def _place() -> str | None:
+    """Beschreibt Gerät und Netz beim Start, z. B. ``Gerät PC-01, IP 192.168.1.20, Router …``."""
+    try:
+        context = platform.current_network()
+    except Exception:
+        return None
+    if context is None:
+        return "kein Netz erkannt"
+    parts = [f"Gerät {context.host or '?'}", f"IP {context.local_ip or '?'}"]
+    parts.append(f"Router {context.gateway} über {context.interface}")
+    if context.vpn:
+        parts.append(f"VPN {context.vpn}")
+    return ", ".join(parts)
+
+
+def _fan_out(callbacks: Sequence[Callable[[Notice], None]]) -> Callable[[Notice], None]:
+    """Gibt eine Meldung an mehrere Empfänger weiter; ein Fehler stört die anderen nicht."""
+
+    def call_all(notice: Notice) -> None:
+        for callback in callbacks:
+            _safely(callback, notice)
+
+    return call_all
+
+
+def _safely(function: Callable[..., object], *args: object) -> None:
+    """Ruft eine Funktion auf und loggt jeden Fehler, statt ihn weiterzugeben."""
+    try:
+        function(*args)
+    except Exception:
+        name = getattr(function, "__name__", function)
+        log.exception("Fehler in %s; die Messungen laufen weiter", name)

@@ -75,6 +75,22 @@ def test_run_measures_and_stores(tmp_path: Path) -> None:
 
 
 @pytest.mark.usefixtures("fake_network", "restore_logging")
+def test_run_writes_the_journal_and_log_shows_it(tmp_path: Path) -> None:
+    config = str(write_config(tmp_path))
+    empty = runner.invoke(cli.app, ["log", "--config", config])
+    assert empty.exit_code == 0, empty.output
+    assert "Noch keine Einträge" in empty.output
+
+    runner.invoke(cli.app, ["run", "--config", config, "--rounds", "1"])
+    journal = tmp_path / "logs" / "network.log"
+    assert journal.is_file()
+    result = runner.invoke(cli.app, ["log", "--config", config, "-n", "5"])
+    assert result.exit_code == 0, result.output
+    assert str(journal) in result.output
+    assert "Messdienst beendet" in result.output
+
+
+@pytest.mark.usefixtures("fake_network", "restore_logging")
 def test_run_stops_with_clear_message_without_ping_rights(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

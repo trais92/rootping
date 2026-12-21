@@ -19,6 +19,7 @@ uv sync
 uv run rootping check   # prüft Ping-Rechte, Router, Test-Ping und DNS
 uv run rootping run     # Messdienst starten, Strg+C beendet
 uv run rootping status  # aktueller Stand und letzte Störungen
+uv run rootping log     # Netz-Logbuch: lesbare Textdatei mit allen Auffälligkeiten (docs/logbuch.md)
 uv run rootping analyze --since 7d   # Erkennung über alte Daten nachspielen (speichert nichts)
 uv run rootping start   # Messdienst + Weboberfläche zusammen, Browser öffnet sich
 uv run rootping web     # nur die Weboberfläche im Browser: Verlauf, Störungen, Diagnosen (nur lesend)

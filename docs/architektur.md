@@ -44,7 +44,7 @@ flowchart LR
 
 | Modul | Aufgabe | Ändern, wenn … | Doku |
 |---|---|---|---|
-| `cli.py` | Befehle `run`, `check`, `status`, `analyze`, `diagnose`, `web`, nur Ein- und Ausgabe | ein Befehl dazukommt | [entwicklung.md](entwicklung.md), [erkennung.md](erkennung.md#befehle) |
+| `cli.py` | Befehle `run`, `check`, `status`, `analyze`, `diagnose`, `web`, `start`, `log`, nur Ein- und Ausgabe | ein Befehl dazukommt | [entwicklung.md](entwicklung.md), [erkennung.md](erkennung.md#befehle) |
 | `config.py` | Konfiguration lesen und prüfen (pydantic-settings) | eine Einstellung dazukommt | [konfiguration.md](konfiguration.md) |
 | `service.py` | Baut aus der Konfiguration Probes, Scheduler und Analyzer und startet sie | selten | [messdienst.md](messdienst.md) |
 | `scheduler.py` | Fester Takt, Fehlerfang, Messlücken, Netzwechsel, Speichern | sich am Ablauf etwas ändert | [messdienst.md](messdienst.md) |
@@ -69,6 +69,7 @@ flowchart LR
 | `web/` | Weboberfläche: Server (`server.py`) und statische Seite (`static/`) | sich eine Seite oder Route ändert | [weboberflaeche.md](weboberflaeche.md) |
 | `lab/` | Störungslabor: Szenarien, Namespaces und `tc`, Laborlauf, Demo-Simulation, Vorschau, Befehle `rootping lab …`; läuft getrennt vom Messdienst | sich ein Szenario oder das Labornetz ändert | [labor.md](labor.md) |
 | `logsetup.py` | Logging in Konsole (stderr) und Datei | selten | – |
+| `journal.py` | Netz-Logbuch `network.log`: lesbare Textdatei mit Auffälligkeiten, Störungen, Diagnosen und regelmäßigem Status | sich Inhalt oder Format des Logbuchs ändert | [logbuch.md](logbuch.md) |
 | `timeutil.py` | Zeitstempel in UTC und genau einem Format | nie | [datenmodell.md](datenmodell.md) |
 
 ## Regeln, die der Code einhält
