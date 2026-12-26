@@ -312,6 +312,7 @@ Darüber liegt ein **Takt-Treiber**: Pro Ziel startet er jede Sekunde ein `echo(
 | Zeitstempel als ISO-8601-Text in UTC, selbst formatiert | Der eingebaute datetime-Adapter ist **seit 3.12 veraltet** | T5 (`DeprecationWarning … deprecated as of Python 3.12`) |
 | Migrationen: nummerierte `.sql`-Dateien + `PRAGMA user_version` (wie geplant) | ~30 Zeilen eigener Code, vollständig erklärbar | T5 |
 | Verbindung mit `autocommit=False` (PEP-249-Verhalten, seit 3.12); **PRAGMAs vorher** im Autocommit-Modus setzen | Mit offener Transaktion schlägt `journal_mode=WAL` fehl | T5 (erster Versuch: `cannot change into wal mode from within a transaction`) |
+| Jede Schreib-Transaktion beginnt mit `rollback()` und dann direkt mit einer schreibenden Anweisung | Ein früheres `SELECT` hält sonst den alten Stand fest. Schreibt inzwischen eine andere Verbindung (Messdienst neben KI-Diagnose), kommt sofort `database is locked`, trotz `busy_timeout` | `test_storage.py`, `test_agent.py` |
 
 - Die mit Python 3.15.2 gebündelte SQLite-Version war **3.54.1** (T1); `STRICT` braucht ≥ 3.37, JSON-Funktionen sind seit 3.38 fest eingebaut.
 - **Synchron im Event-Loop schreiben** (ein Commit pro Runde, alle 10 s wenige Zeilen) ist bei diesen Zeiten vertretbar und am einfachsten. Unter Windows (NTFS, Virenscanner) können Commits langsamer sein; nicht gemessen. Vorschlag: Dauer jedes Commits loggen und ab 50 ms warnen; falls nötig auf einen eigenen Schreib-Thread umstellen (das betrifft nur `storage`).

@@ -42,7 +42,7 @@ Tipp: `uv run pyright --pythonplatform Windows` prüft unter Linux auch den Wind
 | `test_ping_probe.py` | fester Takt, Zusammenfassung, Router-Platzhalter, Prüfung der Einstellungen |
 | `test_dns.py` | DNS-Abfragen gegen einen Test-Server auf 127.0.0.1, alle Fehlerarten |
 | `test_scheduler.py` | Takt, Sicherheitsnetz, Messlücken, Netzwechsel |
-| `test_storage.py` | Migrationen, `STRICT`, WAL, Nur-Lesen, Rollback |
+| `test_storage.py` | Migrationen, `STRICT`, WAL, zwei schreibende Verbindungen, Nur-Lesen, Rollback |
 | `test_config.py` | Datei, Umgebungsvariablen, Fehlermeldungen, Beispieldatei = Standardwerte |
 | `test_cli.py` | `run`, `check`, `status`, `analyze` mit gefälschtem Netzwerk |
 | `test_anomaly.py` | Stufe 1: jede Schwelle, „größer als“, Fehler, `blocked`, `probe_error` |
