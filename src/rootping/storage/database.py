@@ -13,6 +13,8 @@ Einstellungen der Verbindung und warum:
   die letzten Sekunden verloren, die Datei bleibt aber heil.
 - ``foreign_keys=ON``: SQLite prüft Verweise sonst nicht.
 - ``busy_timeout=5000``: kurze Sperren abwarten statt sofort einen Fehler melden.
+  Das hilft nur, wenn eine Transaktion mit dem Schreiben beginnt, siehe
+  :meth:`Storage._transaction`.
 """
 
 import json
@@ -626,8 +628,16 @@ class Storage:
     def _transaction(self) -> Iterator[None]:
         """Alles im Block gilt ganz oder gar nicht: Commit am Ende, Rollback bei Fehler.
 
+        Jede Transaktion beginnt mit einem frischen Stand der Datenbank. Mit
+        ``autocommit=False`` hält sonst schon ein früheres ``SELECT`` den alten
+        Stand fest. Hat inzwischen eine andere Verbindung geschrieben (Messdienst
+        während einer KI-Diagnose oder umgekehrt), meldet SQLite beim Schreiben
+        sofort „database is locked“, ohne ``busy_timeout`` abzuwarten. Aus
+        demselben Grund muss die erste Anweisung im Block eine schreibende sein.
+
         Dauert der Commit länger als :data:`SLOW_COMMIT_MS`, wird gewarnt.
         """
+        self._conn.rollback()  # beendet nur den Lesestand; Ungespeichertes gibt es hier nie
         try:
             yield
         except BaseException:

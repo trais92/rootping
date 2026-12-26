@@ -109,6 +109,20 @@ def test_read_only_cannot_write(tmp_path: Path) -> None:
             ro.save_measurements([result()], None)
 
 
+def test_read_does_not_block_later_write_after_foreign_commit(tmp_path: Path) -> None:
+    """Lesen, dann schreibt eine andere Verbindung, dann selbst schreiben: kein „locked“."""
+    path = tmp_path / "db.sqlite"
+    with Storage.open(path) as first, Storage.open(path) as second:
+        assert first.recent_measurements() == []
+        second.save_measurements([result(target="8.8.8.8")], None)
+        first.save_measurements([result()], None)
+        # Auch in der Gegenrichtung (Messdienst liest nach jeder Runde).
+        assert second.measurement_count() == 2
+        first.save_measurements([result()], None)
+        second.add_event(EventType.GAP, TS, None)
+        assert first.measurement_count() == 3
+
+
 def test_database_from_newer_version_is_refused(tmp_path: Path) -> None:
     path = tmp_path / "db.sqlite"
     conn = sqlite3.connect(path)

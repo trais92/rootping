@@ -527,6 +527,30 @@ def test_diagnose_and_save_stores_agent_diagnosis(tmp_path: Path) -> None:
     assert {"get_rule_diagnosis", "ping_now"} <= set(tools_seen)
 
 
+def test_diagnosis_is_saved_while_service_keeps_measuring(tmp_path: Path) -> None:
+    """Der Messdienst speichert Runden, während das Modell antwortet: beide schreiben weiter."""
+    path = demo_db(tmp_path, "dns_aus")
+    with Storage.open(path) as service:
+        incident_id = first_incident(service)
+        before = service.measurement_count()
+
+        class MeasuringClient(ScriptedClient):
+            """Speichert vor jeder Antwort eine Messrunde, wie der laufende Messdienst."""
+
+            @override
+            def create(self, **request: Any) -> Message:
+                service.save_measurements(
+                    [ProbeResult("dns_lookup", "x", utc_now(), ok=True)], None
+                )
+                return super().create(**request)
+
+        client = MeasuringClient(answer_message(good_answer("dns")))
+        saved = diagnose_and_save(path, claude_settings(), incident_id, client)
+        assert saved.id is not None
+        service.save_measurements([ProbeResult("dns_lookup", "x", utc_now(), ok=True)], None)
+        assert service.measurement_count() == before + 2
+
+
 def test_daily_budget_stops_before_any_request(tmp_path: Path) -> None:
     path = demo_db(tmp_path, "dns_aus")
     settings = claude_settings(daily_budget_usd=0.01)
